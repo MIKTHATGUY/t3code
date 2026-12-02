@@ -32,6 +32,7 @@ import type * as NetAddress from "effect/net/NetAddress";
 import * as SpeechService from "./SpeechService.ts";
 import * as CloudSpeech from "./CloudSpeech.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import * as ServerConfig from "../config.ts";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import { speechHttpApiLayer } from "./http.ts";
@@ -52,6 +53,7 @@ const principalWith = (scopes: ReadonlySet<AuthEnvironmentScope>) =>
 const principal = (...scopes: AuthEnvironmentScope[]) => principalWith(new Set(scopes));
 
 const dependencies = Layer.mergeAll(
+  ServerConfig.layerTest(".", { prefix: "speech-http-" }).pipe(Layer.provide(NodeServices.layer)),
   Layer.mock(CloudSpeech.CloudSpeech)({}),
   Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
   Layer.mock(ServerSettings.ServerSettingsService)({
@@ -91,6 +93,7 @@ effectIt.live("rejects oversized chunked audio without invoking transcription", 
           updateModelUnloadTimeout: () =>
             Effect.succeed({ supported: false as const, reason: "test" }),
           transcribe,
+          transcribeSegments: () => Effect.die("not used"),
           startStream: () => Effect.die("not used"),
           removeModel: () => Effect.succeed({ models: [] }),
         }),
@@ -137,7 +140,12 @@ effectIt.live("rejects oversized chunked audio without invoking transcription", 
         ).resolves.toMatchObject({ status: 413 }),
       );
       expect(transcribe).not.toHaveBeenCalled();
-    }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeHttpServer.layerTest, dependencies)));
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(Layer.mergeAll(NodeHttpServer.layerTest, dependencies).pipe(
+        Layer.provideMerge(NodeServices.layer),
+      )),
+    );
   }),
 );
 
@@ -344,6 +352,7 @@ effectIt.effect.each([
         updateAcceleration: () => Effect.fail(error),
         updateModelUnloadTimeout: () => Effect.fail(error),
         transcribe,
+        transcribeSegments: () => Effect.fail(error),
         startStream: () => Effect.fail(error),
         removeModel: () => Effect.fail(error),
       });

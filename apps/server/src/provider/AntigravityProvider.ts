@@ -8,6 +8,7 @@ import {
   type ServerProvider,
   type ServerProviderModel,
   type ServerProviderSlashCommand,
+  type ServerProviderUsageLimits,
 } from "@t3tools/contracts";
 import { createModelCapabilities } from "@t3tools/shared/model";
 import * as DateTime from "effect/DateTime";
@@ -18,6 +19,7 @@ import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import * as Struct from "effect/Struct";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import type * as EffectAcpErrors from "effect-acp/errors";
 import type * as EffectAcpSchema from "effect-acp/compat";
@@ -204,6 +206,8 @@ interface AntigravityProviderOptions {
     EffectAcpErrors.AcpError | ProviderSetupError | AntigravityProbeIncompatibility
   >;
   readonly supportsTextGeneration: Effect.Effect<boolean>;
+  /** Estimated limits for a signed-in Google account; API-key auth has no subscription quota. */
+  readonly readUsageLimits?: Effect.Effect<ServerProviderUsageLimits | undefined>;
   readonly maintenanceCapabilities?: ProviderMaintenanceCapabilities;
   readonly auth?: { readonly type: string; readonly label: string };
   /** Modes the last session advertised, saved because initialize alone does not report them. */
@@ -334,13 +338,22 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
               : `Antigravity did not respond to its local health check within ${timeoutMs / 1_000} seconds.`;
     const supportsTextGeneration =
       initialized !== undefined ? yield* options.supportsTextGeneration : false;
+    const usageLimits =
+      // Auth stays unknown until the first session of each launch, so only a sign-out hides limits.
+      initialized !== undefined && before.draft.auth.status !== "unauthenticated"
+        ? yield* options.readUsageLimits ?? Effect.void
+        : undefined;
     const updatedAt = DateTime.formatIso(yield* DateTime.now);
     const applyCheck = (state: AntigravityProviderState) => {
       if (state.authRevision !== before.authRevision) return state;
-      const { message: _previousMessage, ...draft } = state.draft;
+      const { message: _previousMessage, usageLimits: previousUsageLimits, ...draft } = state.draft;
       const previousVersion =
         initialized?.invalidatedVersion === draft.version ? null : draft.version;
       const authenticated = draft.auth.status === "authenticated";
+      const nextUsageLimits =
+        draft.auth.status !== "unauthenticated" && !missingInstallation
+          ? (usageLimits ?? previousUsageLimits)
+          : undefined;
       const message =
         errorMessage ??
         (authenticated
@@ -373,6 +386,7 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
               }
             : {}),
           ...(message ? { message } : {}),
+          ...(nextUsageLimits ? { usageLimits: nextUsageLimits } : {}),
         },
       } satisfies AntigravityProviderState;
     };
@@ -473,6 +487,19 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
       return [draft.supportedRuntimeModes, next] as const;
     });
     yield* rememberRuntimeModes(previousModes, supportedRuntimeModes);
+    // A sign-in after a sign-out, or during the first probe, would otherwise wait for the next probe.
+    if (!options.readUsageLimits || (yield* managed.getSnapshot).usageLimits !== undefined) return;
+    const signedIn = yield* SubscriptionRef.get(metadata);
+    const usageLimits = yield* options.readUsageLimits;
+    const current = yield* SubscriptionRef.get(metadata);
+    if (
+      usageLimits === undefined ||
+      current.authRevision !== signedIn.authRevision ||
+      current.draft.auth.status !== "authenticated"
+    ) {
+      return;
+    }
+    yield* managed.applyUsageLimits({ ...usageLimits, complete: true });
   });
 
   const onConfigOptionsUpdated = Effect.fn("AntigravityProvider.onConfigOptionsUpdated")(function* (
@@ -539,7 +566,7 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
       {
         authRevision: state.authRevision + 1,
         draft: {
-          ...state.draft,
+          ...Struct.omit(state.draft, ["usageLimits"]),
           auth: {
             status: "unauthenticated",
             ...(usesCredentials ? options.auth : {}),

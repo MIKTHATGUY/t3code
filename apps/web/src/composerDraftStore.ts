@@ -21,6 +21,7 @@ import {
   ProviderOptionSelections,
   PreviewAnnotationPayloadSchema,
   PastedTextAttachmentSource,
+  VideoAttachmentOptions,
   type PreviewAnnotationPayload,
   RuntimeMode,
   ThreadContextRecord,
@@ -308,6 +309,7 @@ export const PersistedComposerFileAttachment = Schema.Struct({
   attachmentId: Schema.String,
   environmentId: EnvironmentId,
   source: Schema.optional(PastedTextAttachmentSource),
+  video: Schema.optionalKey(VideoAttachmentOptions),
 });
 export type PersistedComposerFileAttachment = typeof PersistedComposerFileAttachment.Type;
 
@@ -320,6 +322,7 @@ export const PersistedComposerDraftFileAttachment = Schema.Struct({
   attachmentId: Schema.optionalKey(Schema.String),
   environmentId: Schema.optionalKey(EnvironmentId),
   source: Schema.optional(PastedTextAttachmentSource),
+  video: Schema.optionalKey(VideoAttachmentOptions),
 });
 export type PersistedComposerDraftFileAttachment = typeof PersistedComposerDraftFileAttachment.Type;
 const isPersistedComposerDraftFileAttachment = Schema.is(PersistedComposerDraftFileAttachment);
@@ -697,6 +700,11 @@ interface ComposerDraftStoreState {
     options?: { allowDuplicates?: boolean; appendReference?: boolean },
   ) => string[];
   removeFile: (threadRef: ComposerThreadTarget, fileId: string) => void;
+  setVideoOptions: (
+    threadRef: ComposerThreadTarget,
+    fileId: string,
+    video: Partial<VideoAttachmentOptions>,
+  ) => void;
   setFileUpload: (
     threadRef: ComposerThreadTarget,
     fileId: string,
@@ -2458,6 +2466,9 @@ export function partializeComposerDraftStoreState(
               mimeType: file.mimeType,
               sizeBytes: file.sizeBytes,
               ...(file.source ? { source: file.source } : {}),
+              ...(file.video
+                ? { video: structuredClone(file.video) as DeepMutable<VideoAttachmentOptions> }
+                : {}),
               ...(file.uploadedAttachmentId && file.uploadEnvironmentId
                 ? {
                     attachmentId: file.uploadedAttachmentId,
@@ -2758,6 +2769,7 @@ function toHydratedThreadDraft(
       sizeBytes: file.sizeBytes,
       file: null,
       ...(file.source ? { source: file.source } : {}),
+      ...(file.video ? { video: file.video } : {}),
       ...(file.attachmentId !== undefined && file.environmentId !== undefined
         ? { uploadedAttachmentId: file.attachmentId, uploadEnvironmentId: file.environmentId }
         : {}),
@@ -3755,7 +3767,10 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
                   ));
               if (duplicate) {
                 if (composerFileNeedsReattach(duplicate) && !replacements.has(duplicate.id)) {
-                  replacements.set(duplicate.id, file);
+                  replacements.set(
+                    duplicate.id,
+                    duplicate.video ? { ...file, video: duplicate.video } : file,
+                  );
                   knownIds.add(file.id);
                   knownFiles.set(key, file);
                 }
@@ -3796,7 +3811,10 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
                   prompt: options?.appendReference
                     ? ensureInlineContextReferences(
                         prompt,
-                        [...accepted, ...replacements.values()].map(fileContextReference),
+                        // A YouTube attachment shows its card in the strip; a chip would repeat it.
+                        [...accepted, ...replacements.values()]
+                          .filter((file) => !file.video?.youtube)
+                          .map(fileContextReference),
                       )
                     : prompt,
                   files: [...retained, ...accepted],
@@ -3805,6 +3823,27 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             };
           });
           return acceptedIds;
+        },
+        setVideoOptions: (threadRef, fileId, video) => {
+          const threadKey = resolveComposerDraftKey(get(), threadRef);
+          if (!threadKey) return;
+          set((state) => {
+            const draft = state.draftsByThreadKey[threadKey];
+            if (!draft?.files.some((file) => file.id === fileId)) return state;
+            return {
+              draftsByThreadKey: {
+                ...state.draftsByThreadKey,
+                [threadKey]: {
+                  ...draft,
+                  files: draft.files.map((file) =>
+                    file.id === fileId
+                      ? { ...file, video: { delivery: "auto", ...file.video, ...video } }
+                      : file,
+                  ),
+                },
+              },
+            };
+          });
         },
         removeFile: (threadRef, fileId) => {
           const threadKey = resolveComposerDraftKey(get(), threadRef) ?? "";

@@ -4,6 +4,7 @@ import {
   collectLimitAccounts,
   collectLimitPools,
   displayLimitWindows,
+  isAntigravityThirdPartyWindow,
   type LimitAccount,
   type LimitPool,
   type LimitPoolMember,
@@ -38,7 +39,14 @@ import { Button } from "../ui/button";
 import { OpenAI } from "../Icons";
 import { Alert, AlertTitle } from "../ui/alert";
 import { Popover, PopoverCreateHandle, PopoverPopup, PopoverTrigger } from "../ui/popover";
-import { PaceIcon, ResetCreditDialog, barColor, usePaceMark, useResetCredit } from "./UsageLimits";
+import {
+  PaceIcon,
+  ResetCreditDialog,
+  ThirdPartyStripes,
+  barColor,
+  usePaceMark,
+  useResetCredit,
+} from "./UsageLimits";
 import {
   collectExternalUsageLinks,
   collectLimitNotices,
@@ -309,6 +317,7 @@ function PoolSegment({
   readonly reset: LimitPoolWindow["resets"][number] | undefined;
   readonly refillPercent: number;
   readonly color: string;
+  readonly striped: boolean;
   readonly now: number;
   readonly index: number;
   readonly showAccountName: boolean;
@@ -356,12 +365,14 @@ function SegmentTriggers({
   redeem,
   refillPercent,
   color,
+  striped,
   now,
   index,
   showAccountName,
 }: SegmentPayload & {
   readonly refillPercent: number;
   readonly color: string;
+  readonly striped: boolean;
   readonly now: number;
   readonly index: number;
   readonly showAccountName: boolean;
@@ -417,6 +428,9 @@ function SegmentTriggers({
               className="absolute inset-y-0 left-0 rounded-md opacity-35"
               style={{ width: `${remaining}%`, backgroundColor: color }}
             />
+            {striped ? (
+              <ThirdPartyStripes className="inset-y-0 rounded-md" remaining={remaining} />
+            ) : null}
             {remaining < 100 && reset && refillPercent > 0 ? (
               <div
                 aria-hidden
@@ -442,19 +456,25 @@ function SegmentTriggers({
           aria-hidden
           className="absolute inset-0 flex items-center justify-center overflow-hidden rounded-md text-3xs leading-none font-semibold text-foreground/80 tabular-nums @2xl/pool:hidden"
         >
-          {index}
+          {/* Pale stripes would wash out bare text, so it gets the reset label's backing. */}
+          <span className={cn(striped && "rounded-sm bg-background/85 px-0.5")}>{index}</span>
         </span>
         <div className="relative hidden h-full min-w-0 items-center gap-1.5 overflow-hidden rounded-md px-2 text-xs @2xl/pool:flex">
-          {showAccountName ? (
-            <AccountName
-              account={account}
-              className="min-w-0 truncate font-medium text-foreground"
-            />
-          ) : null}
           {/* A single-account bar repeats the headline percentage. */}
           {showAccountName ? (
-            <span className="shrink-0 font-semibold text-foreground tabular-nums">
-              {remaining}%
+            <span
+              className={cn(
+                "flex min-w-0 items-center gap-1.5",
+                striped && "rounded-sm bg-background/85 px-1.5 py-0.5",
+              )}
+            >
+              <AccountName
+                account={account}
+                className="min-w-0 truncate font-medium text-foreground"
+              />
+              <span className="shrink-0 font-semibold text-foreground tabular-nums">
+                {remaining}%
+              </span>
             </span>
           ) : null}
           {resetsIn || credits ? (
@@ -547,10 +567,12 @@ function LegendRow({
 function PoolBar({
   pool,
   color,
+  striped,
   now,
 }: {
   readonly pool: LimitPoolWindow;
   readonly color: string;
+  readonly striped: boolean;
   readonly now: number;
 }) {
   const restores = new Map(pool.resets.map((reset) => [reset.member.account.key, reset]));
@@ -570,6 +592,7 @@ function PoolBar({
               reset={restores.get(member.account.key)}
               refillPercent={member.refillPercent}
               color={normalizeProviderAccentColor(member.account.accentColor) ?? color}
+              striped={striped}
               now={now}
               index={position + 1}
               showAccountName={pool.columns.length > 1}
@@ -596,12 +619,14 @@ function PoolBar({
 function PoolWindowCard({
   pool,
   color,
+  striped,
   now,
   label,
   description,
 }: {
   readonly pool: LimitPoolWindow;
   readonly color: string;
+  readonly striped: boolean;
   readonly now: number;
   readonly label?: string | null | undefined;
   readonly description?: string | undefined;
@@ -636,7 +661,7 @@ function PoolWindowCard({
           </span>
         ) : null}
       </div>
-      <PoolBar pool={pool} color={color} now={now} />
+      <PoolBar pool={pool} color={color} striped={striped} now={now} />
       {description ? (
         <p className="text-xs text-muted-foreground md:col-span-2">{description}</p>
       ) : null}
@@ -669,6 +694,7 @@ function PoolSection({ pool, now }: { readonly pool: LimitPool; readonly now: nu
             key={`${window.kind}:${window.id}`}
             pool={window}
             color={color}
+            striped={isAntigravityThirdPartyWindow(pool.driver, window)}
             now={now}
             label={details?.label}
             description={details?.description}

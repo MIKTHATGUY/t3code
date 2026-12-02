@@ -1,4 +1,7 @@
-import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
+import {
+  projectVideoMessageForProvider,
+  videoPromptBudgetError,
+} from "../provider/videoAttachmentDelivery.ts";
 import {
   MessageId,
   type ModelSelection,
@@ -448,7 +451,22 @@ export const layer: Layer.Layer<
               cause: "The persisted steering message or target run is missing.",
             });
           }
-          const appContext = yield* McpAppModelContext.forProvider(
+            const delivery = projectVideoMessageForProvider({
+              text: message.text,
+              records: message.context?.records ?? [],
+              attachments: message.attachments,
+            });
+            const text = withMessageSenderNote(message, delivery.text);
+            const videoError = videoPromptBudgetError(text, message.attachments);
+            if (videoError) {
+              return yield* new ProviderTurnControlError({
+                threadId: input.threadId,
+                operation: "steer",
+                providerTurnId: input.providerTurnId,
+                cause: videoError,
+              });
+            }
+            const appContext = yield* McpAppModelContext.forProvider(
             mcpAppModelContext,
             input.threadId,
           );
@@ -464,14 +482,8 @@ export const layer: Layer.Layer<
               ...(appContext.length === 0 ? {} : { appContext }),
               message: {
                 messageId: message.id,
-                text: withMessageSenderNote(
-                  message,
-                  projectComposerContextForProvider({
-                    text: message.text,
-                    records: message.context?.records ?? [],
-                  }),
-                ),
-                attachments: message.attachments,
+                  text,
+                  attachments: delivery.attachments,
                 createdBy: message.createdBy,
                 creationSource: message.creationSource,
                 ...(message.scheduledTaskId === undefined

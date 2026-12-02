@@ -9,6 +9,7 @@ import {
   TrimmedNonEmptyString,
   TrimmedString,
 } from "./baseSchemas.ts";
+import { VideoAttachmentOptions } from "./videoAttachment.ts";
 
 export const PROVIDER_SEND_TURN_MAX_INPUT_CHARS = 120_000;
 export const PROVIDER_SEND_TURN_MAX_ATTACHMENTS = 100;
@@ -169,6 +170,7 @@ export const ChatFileAttachment = Schema.Struct({
   ),
   /** Keep path-only so agents inspect selectively without consuming the context folding preserves. */
   source: Schema.optional(PastedTextAttachmentSource),
+  video: Schema.optionalKey(VideoAttachmentOptions),
 });
 export type ChatFileAttachment = typeof ChatFileAttachment.Type;
 

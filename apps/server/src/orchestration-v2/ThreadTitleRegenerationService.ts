@@ -22,6 +22,7 @@ import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 
 import * as ServerSettings from "../serverSettings.ts";
+import { providerVideoFileAttachments } from "../provider/videoAttachmentDelivery.ts";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
 import type { OrchestratorV2Error } from "./Orchestrator.ts";
 import * as ProjectStore from "./ProjectStore.ts";
@@ -190,7 +191,7 @@ const make = Effect.gen(function* () {
             ? { message: "", attachments: [] }
             : {
                 message: isAttachmentOnlyBootstrapPrompt(message.text) ? "" : message.text,
-                attachments: message.attachments,
+                attachments: providerVideoFileAttachments(message.attachments),
               };
       } else {
         context = formatThreadTitleContext(

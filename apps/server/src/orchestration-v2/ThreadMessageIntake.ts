@@ -1,5 +1,6 @@
 import { remapComposerContextAttachments } from "@t3tools/shared/composerContextReferences";
 import { appendUserInputAttachmentPaths } from "../provider/userInputAttachments.ts";
+import { isConfiguredVideo } from "../provider/videoAttachmentDelivery.ts";
 import {
   AuthProvidersManageScope,
   type ChatAttachment,
@@ -141,6 +142,11 @@ export const dispatchCommand = Effect.fn("ThreadMessageIntake.dispatchCommand")(
   if (command.type === "runtime-request.respond" && command.attachmentsByQuestionId) {
     const config = yield* ServerConfig.ServerConfig;
     const incomingByQuestionId = command.attachmentsByQuestionId;
+    if (Object.values(incomingByQuestionId).flat().some(isConfiguredVideo)) {
+      return yield* new AttachmentClaims.AttachmentClaimError({
+        message: "Send configured videos as a chat message.",
+      });
+    }
     yield* AttachmentClaims.validateAttachmentLimits(Object.values(incomingByQuestionId).flat());
     const claimedPaths: string[] = [];
     const prepared = yield* Effect.gen(function* () {

@@ -72,6 +72,16 @@ export const getEnvironmentSpeechStatus = (prepared: PreparedConnection) =>
     run: ({ client, headers }) => client.status({ headers }),
   });
 
+export const transcribeEnvironmentVideo = (prepared: PreparedConnection, attachmentId: string) =>
+  request({
+    group: "voice",
+    prepared,
+    method: "POST",
+    timeoutMs: INFERENCE_OR_DOWNLOAD_TIMEOUT_MS,
+    path: (urls) => urls.transcribeVideo(),
+    run: ({ client, headers }) => client.transcribeVideo({ headers, payload: { attachmentId } }),
+  });
+
 export const getCloudSpeechKeys = (prepared: PreparedConnection) =>
   request({
     group: "voice",

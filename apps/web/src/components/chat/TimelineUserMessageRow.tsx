@@ -41,7 +41,9 @@ import {
   Redo2Icon,
   PencilIcon,
   LinkIcon,
+  PlayIcon,
 } from "lucide-react";
+import { videoAttachmentLabel, youtubeThumbnailUrl } from "@t3tools/shared/video";
 import { Button, InlineButton } from "../ui/button";
 import { FreshSessionRow, ModelSwitchRow } from "./V2LifecycleRow";
 import { useAssetUrlRefresh, useAssetUrls, useAssetUrlState } from "../../assets/assetUrls";
@@ -202,18 +204,53 @@ function UserVideoAttachment({
   readonly cornerClassName?: string | undefined;
 }) {
   const ctx = use(TimelineRowCtx);
+  const gt = useGT();
   // Row updates rebuild attachment objects, so the asset follows only the
   // fields it reads.
   const { downloadable, id, mimeType, name } = file;
   const environmentId = ctx.activeThreadEnvironmentId;
+  const youtube = file.video?.youtube;
   const asset =
-    downloadable === false
+    downloadable === false || youtube !== undefined
       ? null
       : buildAttachmentVideoAsset(environmentId, { id, mimeType, name });
   const resource = asset?.resource ?? null;
   const assetUrl = useAssetUrlState(ctx.activeThreadEnvironmentId, resource);
   const refreshAssetUrl = useAssetUrlRefresh(ctx.activeThreadEnvironmentId, resource);
   const src = assetUrl._tag === "Success" ? assetUrl.url : (file.previewUrl ?? null);
+  const open = () => {
+    const preview = buildAttachmentVideoPreview(environmentId, file);
+    if (preview) ctx.onImageExpand(preview);
+  };
+  if (youtube) {
+    return (
+      <button
+        type="button"
+        onClick={open}
+        aria-label={gt("Play {name}", { name: videoAttachmentLabel(file) })}
+        className="flex w-72 max-w-full items-center gap-2 overflow-hidden rounded-lg border border-border/80 bg-card pe-2 text-start hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+      >
+        <span className="relative flex h-16 w-28 shrink-0 items-center justify-center bg-black text-white">
+          <img
+            src={youtubeThumbnailUrl(youtube.videoId)}
+            alt=""
+            referrerPolicy="no-referrer"
+            loading="lazy"
+            className="absolute inset-0 size-full object-cover"
+          />
+          <PlayIcon className="relative size-4 fill-current drop-shadow-md" />
+        </span>
+        <span className="min-w-0">
+          <span className="line-clamp-2 text-xs leading-4 font-medium">
+            {videoAttachmentLabel(file)}
+          </span>
+          <span className="block truncate text-2xs text-muted-foreground">
+            {["YouTube", youtube.channel].filter(Boolean).join(" · ")}
+          </span>
+        </span>
+      </button>
+    );
+  }
 
   if (asset === null && src === null) {
     return (
@@ -238,10 +275,7 @@ function UserVideoAttachment({
       }
       label={file.name}
       preload="visible"
-      onOpen={() => {
-        const preview = buildAttachmentVideoPreview(ctx.activeThreadEnvironmentId, file);
-        if (preview) ctx.onImageExpand(preview);
-      }}
+      onOpen={open}
       className="block aspect-[4/3] w-full"
       videoClassName={cn(
         "aspect-auto size-full",

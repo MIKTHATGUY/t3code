@@ -78,6 +78,83 @@ const compress = async (source: File) => {
 const visiblePreparing = (targetKey: string) =>
   getPreparingComposerImages(targetKey).filter((image) => !image.hidden);
 
+it("attaches a standalone YouTube paste once and preserves paste as plain text", async () => {
+  const store = useComposerDraftStore.getState();
+  const environmentId = EnvironmentId.make("video-paste");
+  const threadId = ThreadId.make("thread");
+  const target = scopeThreadRef(environmentId, threadId);
+  using _draft = { [Symbol.dispose]: () => store.clearComposerContent(target) };
+  const promptRef = { current: "" };
+  let intake!: Intake;
+  const inserted = vi.fn(() => true);
+  const bothAdded = Promise.withResolvers<void>();
+  const addFiles = vi.fn((files: Parameters<IntakeInput["addComposerFilesToDraft"]>[0]) => {
+    if (addFiles.mock.calls.length === 2) bothAdded.resolve();
+    return store.addFiles(target, files);
+  });
+  const oEmbed = vi.fn(async (_url: string | URL | Request) =>
+    Response.json({ title: "Never Gonna Give You Up", author_name: "Rick Astley" }),
+  );
+  vi.stubGlobal("fetch", oEmbed);
+  using _fetch = { [Symbol.dispose]: () => vi.unstubAllGlobals() };
+  await using _screen = await render(
+    <Harness
+      ready={(value) => {
+        intake = value;
+      }}
+      input={{
+        activeThreadId: threadId,
+        activePendingProgress: null,
+        activePendingIsResponding: false,
+        pendingUserInputs: [],
+        supportsQuestionAttachments: false,
+        isLiteralPendingAnswer: false,
+        projectSelectionRequired: false,
+        questionAttachmentTarget: null,
+        attachmentTargetKey: composerTargetKey(target),
+        fileStagingLimit: 1024,
+        promptRef,
+        composerImagesRef: { current: [] },
+        composerFilesRef: { current: [] },
+        composerEditorRef: { current: null },
+        isRevertingCheckpointRef: { current: false },
+        setThreadError: vi.fn(),
+        countReservedAttachments: () => 0,
+        addComposerImage: () => [],
+        addComposerImagesToDraft: () => [],
+        addComposerFilesToDraft: addFiles,
+        removeComposerImageFromDraft: () => {},
+        insertAttachmentReferences: inserted,
+      }}
+    />,
+  );
+  const url = "https://youtu.be/dQw4w9WgXcQ?t=65s";
+  expect(intake.foldPastedText(url, true)).toBe(false);
+  expect(intake.foldPastedText(`See ${url}`, false)).toBe(false);
+  promptRef.current = "\`\`\`text\n";
+  expect(intake.foldPastedText(url, false)).toBe(false);
+  promptRef.current = "";
+  expect(intake.foldPastedText(url, false)).toBe(true);
+  expect(intake.foldPastedText("https://youtube.com/watch?v=dQw4w9WgXcQ&t=1m5s", false)).toBe(true);
+  await bothAdded.promise;
+  expect(String(oEmbed.mock.calls[0]?.[0])).toBe(
+    "https://www.youtube.com/oembed?format=json&url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3DdQw4w9WgXcQ",
+  );
+  const [attached] = addFiles.mock.calls[0]![0];
+  expect(attached?.name).toBe("Never Gonna Give You Up.url");
+  expect(attached?.video).toEqual({
+    delivery: "auto",
+    youtube: {
+      videoId: "dQw4w9WgXcQ",
+      startSeconds: 65,
+      title: "Never Gonna Give You Up",
+      channel: "Rick Astley",
+    },
+  });
+  expect(addFiles.mock.results.map((result) => result.value)).toEqual([[attached?.id], []]);
+  expect(inserted).not.toHaveBeenCalled();
+});
+
 it.each(["available", "full", "duplicate"] as const)(
   "finishes a cancelled question's screenshot and handles a waiting send (%s)",
   async (capacity) => {

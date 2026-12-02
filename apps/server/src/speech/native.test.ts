@@ -77,6 +77,30 @@ it("probes generic vocabulary support and delivers ordered terms to offline infe
   }
 });
 
+it("keeps the speech model's timestamps on the original timeline across audio chunks", async () => {
+  const model = await loadNativeSpeechModel(
+    "unused.gguf",
+    new AbortController().signal,
+    fixture(`async (_pcm, { timestamps }) => {
+      if (timestamps !== "segment") throw new Error("Missing segment timestamp request");
+      return { text: "hello", language: "en", segments: [{ text: "hello", t0Ms: 100, t1Ms: 900 }] };
+    }`, 1000),
+  );
+  try {
+    expect(await model.transcribeSegments(new Float32Array(32_000), { timestamps: "none" }))
+      .toEqual({
+        source: "environment",
+        language: "en",
+        segments: [
+          { startMs: 100, endMs: 900, text: "hello" },
+          { startMs: 1100, endMs: 1900, text: "hello" },
+        ],
+      });
+  } finally {
+    await model.dispose();
+  }
+});
+
 it("ignores IPC messages that do not belong to the speech protocol", async () => {
   const model = await loadNativeSpeechModel(
     "unused.gguf",

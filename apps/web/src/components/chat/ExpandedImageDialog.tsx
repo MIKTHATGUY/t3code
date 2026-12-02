@@ -10,6 +10,7 @@ import { useAssetUrlRefresh, useAssetUrlState } from "../../assets/assetUrls";
 import { OpenMediaLink } from "../media/OpenMediaLink";
 import { MediaActions, type MediaActionSource } from "../media/MediaActions";
 import { MediaVideoPlayer } from "../media/MediaVideoPlayer";
+import { VideoTranscriptPanel } from "../media/VideoTranscriptPanel";
 import { isContextMenuOpen } from "../../contextMenuFallback";
 import {
   SnapShotAccessibilityData,
@@ -55,6 +56,9 @@ function itemMimeType(item: ExpandedImageItem): string | undefined {
 }
 
 function ExpandedVideo({ item }: { readonly item: ExpandedImageItem }) {
+  const gt = useGT();
+  const playerRef = useRef<HTMLDivElement>(null);
+  const [seekSeconds, setSeekSeconds] = useState<number | null>(null);
   const asset = item.actionsSource?.asset;
   const assetUrl = useAssetUrlState(asset?.environmentId ?? null, asset?.resource ?? null);
   const refreshAssetUrl = useAssetUrlRefresh(asset?.environmentId ?? null, asset?.resource ?? null);
@@ -63,19 +67,65 @@ function ExpandedVideo({ item }: { readonly item: ExpandedImageItem }) {
       ? assetUrl.url + (item.srcFragment ?? "")
       : null
     : item.src;
+  const youtube = item.video?.youtube;
+  const transcript = item.video?.transcript;
   return (
-    <MediaVideoPlayer
-      src={src}
-      label={item.name}
-      sourceFailed={assetUrl._tag === "Failure"}
-      originalUrl={item.originalUrl}
-      preload="metadata"
-      autoPlay={item.autoPlay ?? true}
-      className="block max-h-[var(--media-height)] max-w-[var(--media-width)] text-center"
-      videoClassName="aspect-auto max-h-[var(--media-height)] w-auto max-w-[var(--media-width)] rounded-lg border border-border/70 shadow-2xl"
-      stateClassName={EXPANDED_MEDIA_STATE_CLASS_NAME}
-      onRetry={asset ? refreshAssetUrl : undefined}
-    />
+    <div ref={playerRef} className="flex min-w-0 flex-col items-center gap-2">
+      {youtube ? (
+        <>
+          <iframe
+            title={item.name}
+            src={`https://www.youtube-nocookie.com/embed/${youtube.videoId}?start=${seekSeconds ?? youtube.startSeconds}`}
+            // oxlint-disable-next-line react/iframe-missing-sandbox -- the player is cross-origin; allow-same-origin keeps YouTube on its own origin
+            sandbox="allow-scripts allow-same-origin allow-presentation"
+            referrerPolicy="strict-origin-when-cross-origin"
+            allow="encrypted-media; fullscreen; picture-in-picture"
+            allowFullScreen
+            className="aspect-video max-h-[var(--media-height)] min-h-[200px] w-[min(var(--media-width),48rem)] rounded-lg border border-border/70 bg-black"
+          />
+          <OpenMediaLink originalUrl={item.originalUrl} />
+        </>
+      ) : (
+        <MediaVideoPlayer
+          src={src}
+          label={item.name}
+          sourceFailed={assetUrl._tag === "Failure"}
+          originalUrl={item.originalUrl}
+          preload="metadata"
+          autoPlay={item.autoPlay ?? false}
+          className="block max-h-[var(--media-height)] max-w-[var(--media-width)] text-center"
+          videoClassName={
+            transcript
+              ? "aspect-auto max-h-[52vh] w-auto max-w-[var(--media-width)] rounded-lg border border-border/70 shadow-2xl"
+              : "aspect-auto max-h-[var(--media-height)] w-auto max-w-[var(--media-width)] rounded-lg border border-border/70 shadow-2xl"
+          }
+          stateClassName={EXPANDED_MEDIA_STATE_CLASS_NAME}
+          onRetry={asset ? refreshAssetUrl : undefined}
+        />
+      )}
+      {item.video ? (
+        <p className="text-xs text-white/80">
+          {item.video.delivery === "transcript-only"
+            ? gt("Transcript only")
+            : youtube
+              ? ["YouTube", youtube.channel, gt("Link only")].filter(Boolean).join(" · ")
+              : gt("File reference")}
+        </p>
+      ) : null}
+      {transcript ? (
+        <VideoTranscriptPanel
+          transcript={transcript}
+          onSeek={(ms) => {
+            if (youtube) {
+              setSeekSeconds(Math.floor(ms / 1000));
+            } else {
+              const player = playerRef.current?.querySelector("video");
+              if (player) player.currentTime = ms / 1000;
+            }
+          }}
+        />
+      ) : null}
+    </div>
   );
 }
 

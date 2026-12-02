@@ -827,6 +827,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           name: file.name,
           mimeType: file.mimeType,
           sizeBytes: file.sizeBytes,
+          ...(file.video ? { video: file.video } : {}),
         });
         if (persistedPreview) onExpandImage(persistedPreview);
         return;

@@ -1,4 +1,9 @@
 import { classifyCodexManagedError } from "../provider/CodexManagedErrors.ts";
+import {
+  projectVideoMessageForProvider,
+  providerVideoFileAttachments,
+  videoPromptBudgetError,
+} from "../provider/videoAttachmentDelivery.ts";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
 import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
 import { expandAssistantCitationsForProvider } from "@t3tools/shared/assistantCitations";
@@ -1321,13 +1326,22 @@ export const layer: Layer.Layer<
       });
       let effectiveHandoffs = handoffs;
       let resumeFellBack = false;
-      const messageText = withMessageSenderNote(
-        providerMessage,
-        projectComposerContextForProvider({
-          text: providerMessage.text,
-          records: providerMessage.context?.records ?? [],
-        }),
-      );
+      const deliveryMessage = projectVideoMessageForProvider({
+        text: providerMessage.text,
+        records: providerMessage.context?.records ?? [],
+        attachments: providerMessage.attachments,
+      });
+      const messageText = withMessageSenderNote(providerMessage, deliveryMessage.text);
+      const videoError = videoPromptBudgetError(messageText, providerMessage.attachments);
+      if (videoError) {
+        yield* settleStartFailure({
+          signal: "video-input-too-long",
+          title: "Video transcript is too long",
+          error: new Error(videoError),
+          message: videoError,
+        });
+        return;
+      }
       const slashCommand = isSlashCommandMessage(providerMessage);
       const goalDriver =
         session.driver === "codex" ||
@@ -1538,7 +1552,7 @@ export const layer: Layer.Layer<
               tokenCap,
               modelContextWindow,
               userText: restartNote === "" ? userText : `${restartNote}\n\n${userText}`,
-              attachments: providerMessage.attachments,
+              attachments: deliveryMessage.attachments,
               providerThread: budgetProviderThread,
               nativeContextEstimate:
                 budgetProviderThread.contextUsage?.usedTokens === undefined
@@ -1602,7 +1616,7 @@ export const layer: Layer.Layer<
             item.type === "user_message" &&
             item.runId !== null &&
             (runsById.get(item.runId)?.ordinal ?? 0) > lastPromptOrdinal
-              ? item.attachments
+                ? providerVideoFileAttachments(item.attachments)
               : [],
           );
           return { handoffs, attachments };
@@ -2756,7 +2770,7 @@ export const layer: Layer.Layer<
         message: {
           messageId: message.id,
           text: userText,
-          attachments: providerMessage.attachments,
+          attachments: deliveryMessage.attachments,
           createdBy: message.createdBy,
           creationSource: message.creationSource,
           ...(message.scheduledTaskId === undefined

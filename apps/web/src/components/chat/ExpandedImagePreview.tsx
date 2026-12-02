@@ -1,4 +1,4 @@
-import type { SnapShotSource } from "@t3tools/contracts";
+import type { SnapShotSource, VideoAttachmentOptions } from "@t3tools/contracts";
 
 import type { ComposerFileAttachment } from "../../composerDraftStore";
 import { type ChatFileAttachment, type ChatImageAttachment, isVideoAttachment } from "../../types";
@@ -8,7 +8,7 @@ import type {
   EnvironmentId,
   ScopedThreadRef,
 } from "@t3tools/contracts";
-import { videoMimeType } from "@t3tools/shared/video";
+import { videoAttachmentLabel, videoMimeType, youtubeWatchUrl } from "@t3tools/shared/video";
 import { msg } from "gt-react";
 import { m } from "~/i18n/messages";
 import { resolveMediaSource } from "@t3tools/client-runtime/media-source";
@@ -33,6 +33,7 @@ export interface ExpandedImageItem {
   autoPlay?: boolean;
   originalUrl?: string;
   srcFragment?: string;
+  video?: VideoAttachmentOptions;
   actionsSource?: MediaActionSource;
 }
 
@@ -128,6 +129,9 @@ export function buildAttachmentVideoPreview(
   attachment: ChatFileAttachment,
 ): ExpandedImagePreview | null {
   if (!isVideoAttachment(attachment)) return null;
+  if (attachment.video?.youtube) {
+    return youtubeAttachmentPreview(videoAttachmentLabel(attachment), attachment.video);
+  }
   const src = attachment.previewUrl ?? null;
   const asset =
     attachment.downloadable === false
@@ -140,6 +144,7 @@ export function buildAttachmentVideoPreview(
         src,
         name: attachment.name,
         type: "video",
+        ...(attachment.video ? { video: attachment.video, autoPlay: false } : {}),
         actionsSource: {
           kind: "video",
           name: attachment.name,
@@ -152,10 +157,21 @@ export function buildAttachmentVideoPreview(
   };
 }
 
+function youtubeAttachmentPreview(
+  name: string,
+  video: VideoAttachmentOptions,
+): ExpandedImagePreview {
+  const originalUrl = video.youtube ? youtubeWatchUrl(video.youtube) : undefined;
+  return {
+    images: [{ src: null, name, type: "video", video, ...(originalUrl ? { originalUrl } : {}) }],
+    index: 0,
+  };
+}
+
 export function expandedImageKey(preview: ExpandedImagePreview): string {
   const item = preview.images[preview.index];
   const asset = item?.actionsSource?.asset;
-  return `${item?.src ?? (asset ? JSON.stringify([asset.environmentId, asset.resource]) : "image")}:${preview.index}`;
+  return `${item?.src ?? item?.originalUrl ?? (asset ? JSON.stringify([asset.environmentId, asset.resource]) : "image")}:${preview.index}`;
 }
 
 export function attachVideoThumbnail(video: HTMLVideoElement, file: File): () => void {
@@ -170,6 +186,9 @@ export function buildExpandedImagePreview(
   onCopySnapshot?: (id: string) => Promise<void>,
 ): ExpandedImagePreview | null {
   const selected = images.find((image) => image.id === selectedImageId);
+  if (selected?.type === "file" && selected.video?.youtube) {
+    return youtubeAttachmentPreview(videoAttachmentLabel(selected), selected.video);
+  }
   if (selected?.type === "file" && selected.file && isVideoAttachment(selected)) {
     return {
       images: [
@@ -178,6 +197,8 @@ export function buildExpandedImagePreview(
           name: selected.name,
           type: "video",
           ownsSrc: true,
+          autoPlay: false,
+          ...(selected.video ? { video: selected.video } : {}),
         },
       ],
       index: 0,

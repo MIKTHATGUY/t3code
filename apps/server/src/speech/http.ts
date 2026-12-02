@@ -14,12 +14,15 @@ import {
 } from "@t3tools/contracts";
 import * as ByteSize from "effect/ByteSize";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import {
   annotateEnvironmentRequest,
@@ -30,6 +33,8 @@ import {
 import * as SpeechPostProcessing from "./postProcessing.ts";
 import * as CloudSpeech from "./CloudSpeech.ts";
 import * as SpeechService from "./SpeechService.ts";
+import { extractVideoAudio } from "./videoAudio.ts";
+import * as ServerConfig from "../config.ts";
 
 const MAX_TRANSCRIBE_BODY_BYTES = SpeechService.MAX_SPEECH_BYTES + SPEECH_MAX_OPTIONS_BYTES + 4;
 const parseAudio = Option.liftThrowable(decodeSpeechPcmRequest);
@@ -83,6 +88,10 @@ export const speechHttpApiLayer = HttpApiBuilder.group(
     const speech = yield* SpeechService.SpeechService;
     const cloud = yield* CloudSpeech.CloudSpeech;
     const postProcessing = yield* SpeechPostProcessing.SpeechPostProcessing;
+    const videoProcessing = yield* Semaphore.make(1);
+    const config = yield* ServerConfig.ServerConfig;
+    const fs = yield* FileSystem.FileSystem;
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     const guard = Effect.fnUntraced(function* (
       endpoint: string,
       scope: AuthEnvironmentScope = AuthOrchestrationOperateScope,
@@ -91,6 +100,24 @@ export const speechHttpApiLayer = HttpApiBuilder.group(
       yield* requireEnvironmentScope(scope);
     });
     return handlers
+      .handle(
+        "transcribeVideo",
+        Effect.fn("environment.voice.transcribeVideo")(function* (args) {
+          yield* guard(args.endpoint.name);
+          const transcription = videoProcessing.withPermitsIfAvailable(1)(
+            extractVideoAudio(args.payload.attachmentId).pipe(
+              Effect.provideService(ServerConfig.ServerConfig, config),
+              Effect.provideService(FileSystem.FileSystem, fs),
+              Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+              Effect.catch(failEnvironmentInvalidRequest),
+              Effect.flatMap((pcm) => speech.transcribeSegments(pcm).pipe(mapSpeechError)),
+            ),
+          );
+          const result = yield* transcription;
+          if (Option.isNone(result)) return yield* failEnvironmentInvalidRequest("speech_busy");
+          return result.value;
+        }),
+      )
       .handle(
         "cloudKeys",
         Effect.fn("environment.voice.cloudKeys")(function* (args) {

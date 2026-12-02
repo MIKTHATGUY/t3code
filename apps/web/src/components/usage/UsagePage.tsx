@@ -972,7 +972,11 @@ function UsageOverview({
                             !hasBar && "py-1",
                           )}
                         >
-                          <ProviderMark provider={model.provider} className="size-3.5" />
+                          <ProviderMark
+                            provider={model.provider}
+                            model={model.model}
+                            className="size-3.5"
+                          />
                           {model.model}
                         </button>
                         {hasBar ? (
@@ -1097,9 +1101,11 @@ function UsageOverview({
 
 function ProviderMark({
   provider,
+  model,
   className,
 }: {
   readonly provider: UsageProviderKind;
+  readonly model?: string;
   readonly className: string;
 }) {
   const presentation = PROVIDER_PRESENTATION[provider];
@@ -1107,6 +1113,7 @@ function ProviderMark({
     <ProviderInstanceIcon
       driverKind={presentation.driverKind}
       displayName={presentation.label}
+      model={model}
       iconClassName={className}
     />
   );

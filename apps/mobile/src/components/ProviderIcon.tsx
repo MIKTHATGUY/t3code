@@ -8,6 +8,7 @@ import {
 } from "@t3tools/client-runtime/state/provider-instance-display";
 import { useId, useState } from "react";
 import { resolveOfficialAcpRegistryIconUrl } from "@t3tools/contracts";
+import { antigravityModelFamily } from "@t3tools/shared/usageLimits";
 import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";
 import { AppText as Text } from "./ui/AppText";
 import { cn } from "../lib/cn";
@@ -16,6 +17,8 @@ import { getProviderClient, openRouterIcon } from "@t3tools/client-runtime/provi
 type ProviderIconProps = {
   readonly provider: string | null | undefined;
   readonly iconUrl?: string | null | undefined;
+  /** Badges Antigravity's Claude and GPT models with their own logo. */
+  readonly model?: string | undefined;
   readonly size?: number;
 };
 
@@ -68,6 +71,42 @@ function AcpRegistryProviderIcon(props: {
   );
 }
 
+/** Badges an Antigravity Claude or GPT model with its own logo so it reads apart from Gemini. */
+function ModelBrandBadge(props: {
+  readonly provider: string | null | undefined;
+  readonly model: string | undefined;
+  readonly size: number;
+  /** The instance badge holds the bottom-right corner, so the logo shrinks to the opposite one. */
+  readonly besideInstanceBadge?: boolean;
+  readonly surfaceColor?: string | undefined;
+}) {
+  if (props.provider?.trim().toLowerCase() !== "antigravity") return null;
+  const brand = props.model ? antigravityModelFamily(props.model) : null;
+  if (!brand) return null;
+  const badge = Math.round(props.size * (props.besideInstanceBadge ? 0.6 : 0.75));
+  const offset = -Math.round(props.size * 0.12);
+  return (
+    <View
+      pointerEvents="none"
+      className={cn("items-center justify-center rounded-full", !props.surfaceColor && "bg-card")}
+      style={{
+        position: "absolute",
+        ...(props.besideInstanceBadge
+          ? { left: offset, top: offset }
+          : { right: offset, bottom: offset }),
+        width: badge,
+        height: badge,
+        ...(props.surfaceColor ? { backgroundColor: props.surfaceColor } : {}),
+      }}
+    >
+      <ProviderIcon
+        provider={brand === "claude" ? "claudeAgent" : "codex"}
+        size={Math.round(badge * 0.82)}
+      />
+    </View>
+  );
+}
+
 export function ProviderIcon(props: ProviderIconProps) {
   const { themeAppearance } = useAppearancePreferences();
   const isDarkMode = themeAppearance === "dark";
@@ -77,11 +116,14 @@ export function ProviderIcon(props: ProviderIconProps) {
 
   if (props.provider?.trim().toLowerCase() === "antigravity") {
     return (
-      <Image
-        source={require("../../assets/antigravity.png")}
-        style={{ width: size, height: size }}
-        contentFit="contain"
-      />
+      <View style={{ width: size, height: size }}>
+        <Image
+          source={require("../../assets/antigravity.png")}
+          style={{ width: size, height: size }}
+          contentFit="contain"
+        />
+        <ModelBrandBadge provider={props.provider} model={props.model} size={size} />
+      </View>
     );
   }
   if (props.provider === "acpRegistry") {
@@ -170,6 +212,7 @@ export function providerInstanceNameLabel(props: {
 export function ProviderInstanceIcon(props: {
   readonly iconUrl?: string | null;
   readonly provider: string | null | undefined;
+  readonly model?: string | undefined;
   readonly size?: number;
   readonly displayName: string;
   readonly accentColor?: string;
@@ -182,6 +225,13 @@ export function ProviderInstanceIcon(props: {
       <View style={{ opacity: 0.6 }}>
         <ProviderIcon iconUrl={props.iconUrl} provider={props.provider} size={props.size} />
       </View>
+      <ModelBrandBadge
+        provider={props.provider}
+        model={props.model}
+        size={props.size ?? 16}
+        besideInstanceBadge={props.showBadge}
+        surfaceColor={props.surfaceColor}
+      />
       {props.showBadge ? (
         // An absolute badge alone is capped at icon width and clips initials.
         <View

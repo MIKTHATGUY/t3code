@@ -552,6 +552,20 @@ export function displayLimitWindows(pool: LimitPool) {
     .sort((left, right) => cursorUsageWindowRank(left.id) - cursorUsageWindowRank(right.id));
 }
 
+/** The brand of a Claude or GPT model Antigravity serves; these share a quota apart from Gemini. */
+export function antigravityModelFamily(model: string): "claude" | "openai" | null {
+  if (/^claude-/i.test(model)) return "claude";
+  return /^gpt-/i.test(model) ? "openai" : null;
+}
+
+/** Antigravity's Claude & GPT quota, drawn striped so it reads apart from its Gemini quota. */
+export function isAntigravityThirdPartyWindow(
+  driver: ServerProvider["driver"],
+  window: { readonly id: string },
+): boolean {
+  return driver === "antigravity" && window.id.startsWith("thirdParty-");
+}
+
 const WINDOW_KIND_ORDER: Record<ServerProviderUsageWindow["kind"], number> = {
   session: 0,
   weekly: 1,

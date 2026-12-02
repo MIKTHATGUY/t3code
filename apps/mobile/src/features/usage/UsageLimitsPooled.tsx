@@ -8,6 +8,7 @@ import {
   collectLimitAccounts,
   collectLimitPools,
   displayLimitWindows,
+  isAntigravityThirdPartyWindow,
   paceRemainingPercent,
   remainingPercent,
   type LimitAccount,
@@ -25,6 +26,7 @@ import { useNowMinuteMs } from "../../lib/clock";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { Defs, Path, Pattern, Rect, Svg } from "react-native-svg";
+import { cn } from "../../lib/cn";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -34,7 +36,8 @@ import type { MessageResolver } from "../../i18n/messages";
 import { SettingsScreen } from "../settings/components/SettingsScreen";
 import { environmentPresentations } from "../../state/presentation";
 import { refillLabel, ResetCredits, resetLabels } from "./UsageLimitsSection";
-import { usageProviderKind, useProviderColors } from "./usageProviders";
+import type { ThirdPartyStripeColors } from "./providerColors";
+import { usageProviderKind, useProviderColors, useThirdPartyStripeColors } from "./usageProviders";
 
 const PACE_LABEL = {
   ahead: msg("Ahead of pace"),
@@ -128,13 +131,16 @@ function PaceGap({
 function AccountSegment({
   remaining,
   color,
+  stripes,
   refillPercent,
 }: {
   readonly remaining: number;
   readonly color: string;
+  readonly stripes: ThirdPartyStripeColors | null;
   readonly refillPercent: number;
 }) {
   const patternId = useId().replace(/:/g, "");
+  const stripesId = `${patternId}-stripes`;
   const [size, setSize] = useState({ width: 0, height: 0 });
   return (
     <View
@@ -154,6 +160,13 @@ function AccountSegment({
             <Pattern id={patternId} width={6} height={6} patternUnits="userSpaceOnUse">
               <Path d="M-1 1L1 -1M0 6L6 0M5 7L7 5" stroke={color} strokeWidth={1} opacity={0.22} />
             </Pattern>
+            {stripes ? (
+              <Pattern id={stripesId} width={16} height={16} patternUnits="userSpaceOnUse">
+                {/* Bands drawn into a seamless tile: iOS rotates pattern content, not its grid. */}
+                <Path d="M4 0H8L24 16H20ZM-12 0H-8L8 16H4Z" fill={stripes.claude} />
+                <Path d="M12 0H15L31 16H28ZM-4 0H-1L15 16H12Z" fill={stripes.gpt} />
+              </Pattern>
+            ) : null}
           </Defs>
           {refillPercent > 0 ? (
             <Rect
@@ -164,6 +177,9 @@ function AccountSegment({
             />
           ) : null}
           <Rect width={`${remaining}%`} height="100%" fill={color} opacity={0.35} />
+          {stripes ? (
+            <Rect width={`${remaining}%`} height="100%" fill={`url(#${stripesId})`} opacity={0.7} />
+          ) : null}
         </Svg>
       ) : null}
     </View>
@@ -173,6 +189,7 @@ function AccountSegment({
 function PoolWindowCard({
   pool,
   color,
+  stripes,
   now,
   environmentIds,
   label,
@@ -181,6 +198,7 @@ function PoolWindowCard({
 }: {
   readonly pool: LimitPoolWindow;
   readonly color: string;
+  readonly stripes: ThirdPartyStripeColors | null;
   readonly now: number;
   readonly environmentIds: readonly string[] | null;
   readonly label?: string | null;
@@ -282,6 +300,7 @@ function PoolWindowCard({
                 <AccountSegment
                   remaining={remainingPercent(window)}
                   color={normalizeProviderAccentColor(account.accentColor) ?? color}
+                  stripes={stripes}
                   refillPercent={window.resetsAt ? member.refillPercent : 0}
                 />
               </View>
@@ -291,7 +310,12 @@ function PoolWindowCard({
                 pointerEvents="none"
                 className="absolute inset-0 flex-row items-center justify-between gap-2 overflow-hidden rounded-md px-2"
               >
-                <View className="min-w-0 shrink flex-row items-center gap-1.5">
+                <View
+                  className={cn(
+                    "min-w-0 shrink flex-row items-center gap-1.5",
+                    stripes && "rounded bg-grouped-card/85 px-1.5 py-0.5",
+                  )}
+                >
                   {account.email ? <AccountChip email={account.email} /> : null}
                   {account.email && !(account.displayName && inlineName) ? null : (
                     <Text
@@ -335,12 +359,14 @@ function PoolWindowCard({
                 pointerEvents="none"
                 className="absolute inset-0 items-center justify-center overflow-hidden rounded-md"
               >
-                <Text
-                  numberOfLines={1}
-                  className="max-w-full shrink text-xs font-t3-medium tabular-nums text-foreground"
-                >
-                  {index + 1}
-                </Text>
+                <View className={cn(stripes && "rounded bg-grouped-card/85 px-1")}>
+                  <Text
+                    numberOfLines={1}
+                    className="max-w-full shrink text-xs font-t3-medium tabular-nums text-foreground"
+                  >
+                    {index + 1}
+                  </Text>
+                </View>
               </View>
             )}
           </Pressable>
@@ -488,6 +514,7 @@ export function UsageLimitsSection({
   const notices = collectLimitNotices(selected, m);
   const externalLinks = collectExternalUsageLinks(selected, m);
   const colors = useProviderColors();
+  const stripeColors = useThirdPartyStripeColors();
   const gt = useGT();
   return (
     <View className="gap-6">
@@ -545,6 +572,9 @@ export function UsageLimitsSection({
                     key={`${window.kind}:${window.id}`}
                     pool={window}
                     color={colors[usageProviderKind(pool.driver) ?? "codex"]}
+                    stripes={
+                      isAntigravityThirdPartyWindow(pool.driver, window) ? stripeColors : null
+                    }
                     now={now}
                     environmentIds={
                       selectedEnvironmentIds === null ? null : [...selectedEnvironmentIds]

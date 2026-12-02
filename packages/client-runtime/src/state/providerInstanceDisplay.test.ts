@@ -2,6 +2,7 @@ import { ProviderDriverKind } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  antigravityModelBrand,
   normalizeProviderAccentColor,
   providerAccentForegroundColor,
   providerInstanceInitials,
@@ -86,5 +87,20 @@ describe("shouldShowInstanceBadge", () => {
     expect(shouldShowInstanceBadge(disabled, [enabled, disabled])).toBe(true);
     expect(shouldShowInstanceBadge(disabled, [disabled, { ...disabled }])).toBe(true);
     expect(shouldShowInstanceBadge(disabled, [disabled])).toBe(false);
+  });
+});
+
+describe("antigravityModelBrand", () => {
+  const antigravity = ProviderDriverKind.make("antigravity");
+
+  it("badges Claude and GPT models served by Antigravity", () => {
+    expect(antigravityModelBrand(antigravity, "claude-opus-4-6")).toBe("claude");
+    expect(antigravityModelBrand(antigravity, "gpt-6.2-sol")).toBe("openai");
+  });
+
+  it("leaves Gemini models and other providers alone", () => {
+    expect(antigravityModelBrand(antigravity, "gemini-4-neon")).toBeNull();
+    expect(antigravityModelBrand(antigravity, undefined)).toBeNull();
+    expect(antigravityModelBrand(codex, "gpt-6.2-sol")).toBeNull();
   });
 });

@@ -16,6 +16,7 @@ import {
 } from "../attachmentStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as DocumentText from "../provider/DocumentText.ts";
+import { videoDeliveryError } from "../provider/videoAttachmentDelivery.ts";
 
 export class AttachmentClaimError extends Schema.TaggedError<AttachmentClaimError>()(
   "AttachmentClaimError",
@@ -27,7 +28,7 @@ export class AttachmentClaimError extends Schema.TaggedError<AttachmentClaimErro
 
 export const validateAttachmentLimits = Effect.fn("AttachmentClaims.validateAttachmentLimits")(
   function* (attachments: ReadonlyArray<ChatAttachment>) {
-    const error = getProviderAttachmentLimitError(attachments);
+    const error = getProviderAttachmentLimitError(attachments) ?? videoDeliveryError(attachments);
     if (error) return yield* new AttachmentClaimError({ message: error });
   },
 );

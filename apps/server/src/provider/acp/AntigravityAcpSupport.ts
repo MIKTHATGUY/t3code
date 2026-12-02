@@ -460,6 +460,7 @@ export const buildAntigravityPrompt = Effect.fn("buildAntigravityPrompt")(functi
       (attachment.type === "image" && (!image || input.promptCapabilities?.image !== true)) ||
       (attachment.type === "file" &&
         (isPastedText ||
+          mimeType.startsWith("video/") ||
           (audio
             ? input.promptCapabilities?.audio !== true
             : !(pdf || textFile) || input.promptCapabilities?.embeddedContext !== true)));

@@ -6,6 +6,7 @@ import type {
   SnapShotSource,
 } from "@t3tools/contracts";
 import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
+import { videoAttachmentLabel, youtubeThumbnailUrl } from "@t3tools/shared/video";
 import { T, useGT, useMessages } from "gt-react";
 import { CircleAlertIcon, ImageIcon, PaperclipIcon, PlayIcon, XIcon } from "lucide-react";
 import { type ComponentProps, type Ref, useLayoutEffect, useRef } from "react";
@@ -15,6 +16,7 @@ import {
   type ComposerImageAttachment,
   type DraftId,
   composerFileNeedsReattach,
+  useComposerDraftStore,
 } from "../../composerDraftStore";
 import { retryAttachmentUpload, useAttachmentUploadStore } from "../../lib/attachmentUploadQueue";
 import {
@@ -51,6 +53,7 @@ import {
 } from "./SnapShotAttachmentDetails";
 import { prepareVideoFirstFrame } from "../../lib/videoFirstFrame";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { VideoAttachmentSettings } from "./VideoAttachmentSettings";
 
 function ComposerAttachmentUploadProgress({
   id,
@@ -365,70 +368,118 @@ export function ComposerAttachmentMediaRow({
           maxFileAttachmentBytes !== null &&
           file.sizeBytes <= maxFileAttachmentBytes;
         const upload = fileCanUpload ? uploadsByImageId[file.id] : undefined;
+        const youtube = file.video?.youtube;
+        const label = videoAttachmentLabel(file);
+        const deliveryLabel =
+          file.video?.delivery === "transcript-only"
+            ? gt("Transcript only")
+            : youtube
+              ? gt("Link only")
+              : gt("File reference");
         return (
           <div
             key={file.id}
-            className="relative h-16 w-16 shrink-0 snap-start overflow-hidden rounded-lg border border-border/80 bg-black"
+            className="flex h-16 min-w-0 shrink-0 snap-start items-center gap-2 overflow-hidden rounded-lg border border-border/80 bg-card pe-1"
           >
-            <button
-              type="button"
-              className="flex h-full w-full cursor-zoom-in flex-col items-center justify-center gap-1 px-1 text-white"
-              aria-label={gt("Play {name}", { name: file.name })}
-              onClick={() => {
-                if (file.file !== null) {
-                  const preview = buildExpandedImagePreview([file], file.id);
-                  if (preview) onExpandImage(preview);
-                  return;
-                }
-                if (!file.uploadedAttachmentId) return;
-                onFileOpen({ ...file, id: file.uploadedAttachmentId });
-              }}
-            >
-              {file.file && (
-                <>
-                  <ComposerVideoThumbnail file={file.file} />
-                  <span className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-black/10" />
-                </>
+            <div
+              className={cn(
+                "relative h-16 shrink-0 overflow-hidden bg-black",
+                youtube ? "w-28" : "w-16",
               )}
-              <PlayIcon className="relative z-10 size-4 fill-current drop-shadow-md" />
-            </button>
-            {upload?.status === "uploading" && (
-              <span className="pointer-events-none absolute inset-x-0 bottom-0 bg-background/85 px-1 text-center text-3xs text-foreground">
-                <ComposerAttachmentUploadProgress id={file.id} upload={upload} />
-              </span>
-            )}
-            {upload?.status === "failed" && (
-              <SharedTooltipTrigger
-                render={
-                  <Button
-                    variant="overlay"
-                    size="icon-xs"
-                    className="absolute bottom-1 left-1"
-                    onClick={() =>
-                      retryAttachmentUpload({
-                        environmentId,
-                        image: file,
-                        draftTarget: attachmentDraftTarget,
-                      })
-                    }
-                    disabled={!canOperateThread}
-                    aria-label={gt("Retry upload for {name}", { name: file.name })}
-                  />
-                }
-                label={attachmentUploadFailureText(upload, messages)}
-              >
-                <RefreshIcon />
-              </SharedTooltipTrigger>
-            )}
-            <Button
-              variant="media-close"
-              size="icon-xs"
-              className="absolute right-1 top-1"
-              onClick={() => onRemoveFile(file.id)}
-              aria-label={gt("Remove {name}", { name: file.name })}
             >
-              <XIcon />
-            </Button>
+              <button
+                type="button"
+                className="flex h-full w-full cursor-zoom-in flex-col items-center justify-center gap-1 px-1 text-white"
+                aria-label={gt("Play {name}", { name: label })}
+                onClick={() => {
+                  if (file.file !== null || file.video?.youtube) {
+                    const preview = buildExpandedImagePreview([file], file.id);
+                    if (preview) onExpandImage(preview);
+                    return;
+                  }
+                  if (!file.uploadedAttachmentId) return;
+                  onFileOpen({ ...file, id: file.uploadedAttachmentId });
+                }}
+              >
+                {youtube ? (
+                  <>
+                    <img
+                      src={youtubeThumbnailUrl(youtube.videoId)}
+                      alt=""
+                      referrerPolicy="no-referrer"
+                      loading="lazy"
+                      className="pointer-events-none absolute inset-0 size-full object-cover"
+                    />
+                    <span className="pointer-events-none absolute inset-0 bg-black/25" />
+                  </>
+                ) : null}
+                {file.file && !youtube && (
+                  <>
+                    <ComposerVideoThumbnail file={file.file} />
+                    <span className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-black/10" />
+                  </>
+                )}
+                <PlayIcon className="relative z-10 size-4 fill-current drop-shadow-md" />
+              </button>
+              {upload?.status === "uploading" && (
+                <span className="pointer-events-none absolute inset-x-0 bottom-0 bg-background/85 px-1 text-center text-3xs text-foreground">
+                  <ComposerAttachmentUploadProgress id={file.id} upload={upload} />
+                </span>
+              )}
+              {upload?.status === "failed" && (
+                <SharedTooltipTrigger
+                  render={
+                    <Button
+                      variant="overlay"
+                      size="icon-xs"
+                      className="absolute bottom-1 left-1"
+                      onClick={() =>
+                        retryAttachmentUpload({
+                          environmentId,
+                          image: file,
+                          draftTarget: attachmentDraftTarget,
+                        })
+                      }
+                      disabled={!canOperateThread}
+                      aria-label={gt("Retry upload for {name}", { name: label })}
+                    />
+                  }
+                  label={attachmentUploadFailureText(upload, messages)}
+                >
+                  <RefreshIcon />
+                </SharedTooltipTrigger>
+              )}
+              <Button
+                variant="media-close"
+                size="icon-xs"
+                className="absolute right-1 top-1"
+                onClick={() => onRemoveFile(file.id)}
+                aria-label={gt("Remove {name}", { name: label })}
+              >
+                <XIcon />
+              </Button>
+            </div>
+            <div className="w-44 min-w-0">
+              <p className="line-clamp-2 text-xs leading-4 font-medium">{label}</p>
+              <p className="truncate text-2xs text-muted-foreground">
+                {[youtube ? "YouTube" : null, youtube?.channel, deliveryLabel]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+            </div>
+            <VideoAttachmentSettings
+              name={label}
+              video={file.video ?? { delivery: "auto" }}
+              environmentId={environmentId}
+              uploadedId={
+                upload?.status === "ready" ? upload.attachmentId : file.uploadedAttachmentId
+              }
+              onChange={(video) =>
+                useComposerDraftStore
+                  .getState()
+                  .setVideoOptions(attachmentDraftTarget, file.id, video)
+              }
+            />
           </div>
         );
       })}

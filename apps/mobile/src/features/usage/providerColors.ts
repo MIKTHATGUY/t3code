@@ -12,3 +12,12 @@ export function providerColors(scheme: "light" | "dark"): Record<UsageProviderKi
     muse: "#0866ff",
   };
 }
+
+export type ThirdPartyStripeColors = { readonly claude: string; readonly gpt: string };
+
+/** Claude and GPT stripes over Antigravity's purple; below ~65% opacity light ones fall under 3:1. */
+export function thirdPartyStripeColors(scheme: "light" | "dark"): ThirdPartyStripeColors {
+  return scheme === "dark"
+    ? { claude: "#f08c62", gpt: "#f1f3f7" }
+    : { claude: "#8f3312", gpt: "#4b4860" };
+}

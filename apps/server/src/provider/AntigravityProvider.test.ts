@@ -27,7 +27,7 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as ProviderHostLive from "./ProviderHostLive.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
-import type { ServerProvider } from "@t3tools/contracts";
+import type { ServerProvider, ServerProviderUsageLimits } from "@t3tools/contracts";
 import {
   buildAntigravityModelsFromSession,
   makeAntigravityProvider,
@@ -140,6 +140,7 @@ const makeHarness = Effect.fn("makeAntigravityProviderHarness")(function* (
     readonly enabled?: boolean;
     readonly safe?: boolean;
     readonly rememberedRuntimeModes?: ReadonlyArray<RuntimeMode>;
+    readonly usageLimits?: ServerProviderUsageLimits;
   } = {},
 ) {
   const savedRuntimeModes = yield* Ref.make<ReadonlyArray<ReadonlyArray<RuntimeMode>>>([]);
@@ -167,6 +168,7 @@ const makeHarness = Effect.fn("makeAntigravityProviderHarness")(function* (
         Effect.andThen(Ref.get(safety)),
         Effect.flatten,
       ),
+      ...(options.usageLimits ? { readUsageLimits: Effect.succeed(options.usageLimits) } : {}),
     },
   );
   const initialUpdate = yield* Stream.toPull(
@@ -905,6 +907,31 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
         models: [],
         supportsTextGeneration: false,
       });
+    }),
+  );
+
+  it.effect("publishes estimated limits before a session and hides them after sign-out", () =>
+    Effect.gen(function* () {
+      const usageLimits = {
+        checkedAt: "2026-11-29T00:00:00.000Z",
+        windows: [
+          { id: "gemini-session", kind: "session", label: "Session (estimated)", usedPercent: 26 },
+        ],
+      } satisfies ServerProviderUsageLimits;
+      const harness = yield* makeHarness({ usageLimits });
+      yield* harness.initialize;
+      expect((yield* harness.provider.snapshot.getSnapshot).usageLimits).toEqual(usageLimits);
+      yield* harness.provider.onSessionStarted(started);
+      expect((yield* harness.provider.snapshot.refresh).usageLimits).toEqual(usageLimits);
+      const signedOut = yield* harness.nextPublish(
+        (snapshot) => snapshot.auth.status === "unauthenticated",
+      );
+      yield* harness.provider.onSignedOut;
+      expect((yield* signedOut)?.usageLimits).toBeUndefined();
+      expect((yield* harness.provider.snapshot.refresh).usageLimits).toBeUndefined();
+      const signedIn = yield* harness.nextPublish((snapshot) => snapshot.usageLimits !== undefined);
+      yield* harness.provider.onSessionStarted(started);
+      expect((yield* signedIn)?.usageLimits).toEqual(usageLimits);
     }),
   );
 

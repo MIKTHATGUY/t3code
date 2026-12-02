@@ -38,7 +38,7 @@ API keys are stored outside `settings.json`, and ambient `GEMINI_API_KEY` / Goog
 
 - **Project skills**: Loaded in priority order from `.gemini/skills`, `.agents/skills`, then `.agent/skills`.
 - **Global skills**: Loaded from `~/.gemini/config/skills` or `~/.gemini/antigravity-cli/skills` (list `~/.agents/skills` in `~/.gemini/config/skills.json` or `.agents/skills.json` to include it).
-- **Attachments**: Images and audio go directly to the model; PDFs and text files load as documents; videos and other files pass a saved file path (supported videos go natively to Gemini models).
+- **Attachments**: Images and audio can go directly to the model. PDFs and text files can load as documents. Antigravity's ACP connection sends uploaded videos by file reference. Gemini's native video APIs are separate from this connection.
 
 ## Multiple accounts and removal
 

@@ -4,6 +4,7 @@ import {
   type ProviderDriverKind,
   type ServerProvider,
 } from "@t3tools/contracts";
+import { antigravityModelFamily } from "@t3tools/shared/usageLimits";
 
 function humanizeSlug(slug: string): string {
   return slug
@@ -92,4 +93,12 @@ export function shouldShowInstanceBadge(
     if (++sharedProviderCount > 1) return true;
   }
   return false;
+}
+
+/** Antigravity also serves Claude and GPT models; their logo badges its icon so they read apart from Gemini. */
+export function antigravityModelBrand(
+  driverKind: ProviderDriverKind,
+  model: string | undefined,
+): "claude" | "openai" | null {
+  return driverKind === "antigravity" && model ? antigravityModelFamily(model) : null;
 }

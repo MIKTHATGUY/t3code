@@ -6,7 +6,16 @@ import {
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
   PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
   PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
+  YOUTUBE_ATTACHMENT_MIME_TYPE,
+  type YouTubeVideoSource,
 } from "@t3tools/contracts";
+import {
+  parseYouTubeOEmbed,
+  parseYouTubeVideoSource,
+  videoMimeType,
+  youtubeOEmbedUrl,
+  youtubeWatchUrl,
+} from "@t3tools/shared/video";
 import {
   type ComposerContextReference,
   collectInlineContextIds,
@@ -61,6 +70,22 @@ import {
   movedPreparingImageThread,
   removePreparingComposerImages,
 } from "./preparingComposerImages";
+
+const YOUTUBE_METADATA_TIMEOUT_MS = 3_000;
+
+/** Best effort: the attachment still works with only its video id when YouTube does not answer. */
+async function fetchYouTubeMetadata(source: YouTubeVideoSource) {
+  try {
+    const response = await fetch(youtubeOEmbedUrl(source), {
+      credentials: "omit",
+      referrerPolicy: "no-referrer",
+      signal: AbortSignal.timeout(YOUTUBE_METADATA_TIMEOUT_MS),
+    });
+    return response.ok ? parseYouTubeOEmbed(await response.json()) : {};
+  } catch {
+    return {};
+  }
+}
 
 /**
  * Takes files into the draft: validates and reserves slots, compresses images, inserts
@@ -127,6 +152,7 @@ export function useComposerAttachmentIntake(input: {
     files: File[],
     options?: {
       readonly source?: ChatFileAttachment["source"];
+      readonly video?: ChatFileAttachment["video"];
       readonly selection?: { start: number; end: number };
       readonly skipImageInlineChip?: boolean;
     },
@@ -222,6 +248,12 @@ export function useComposerAttachmentIntake(input: {
           file.type === fileMimeType
             ? file
             : new File([file], file.name, { type: fileMimeType, lastModified: file.lastModified });
+        const video =
+          options?.video ??
+          (pendingUserInputs.length === 0 &&
+          videoMimeType({ name: file.name, mimeType: fileMimeType }) !== null
+            ? ({ delivery: "auto" } as const)
+            : undefined);
         acceptedFiles.push({
           type: "file",
           id: randomUUID(),
@@ -230,6 +262,7 @@ export function useComposerAttachmentIntake(input: {
           sizeBytes: attachmentFile.size,
           file: attachmentFile,
           ...(options?.source ? { source: options.source } : {}),
+          ...(video ? { video } : {}),
         });
       }
       if (!matchingReattachMarker) {
@@ -241,9 +274,11 @@ export function useComposerAttachmentIntake(input: {
     if (acceptedFiles.length > 0) {
       const storedIds = new Set(addComposerFilesToDraft(acceptedFiles));
       const storedFiles = acceptedFiles.filter((file) => storedIds.has(file.id));
-      if (storedFiles.length > 0) {
+      // A YouTube attachment already shows its card in the strip; a chip would repeat it.
+      const referencedFiles = storedFiles.filter((file) => !file.video?.youtube);
+      if (referencedFiles.length > 0) {
         insertedAny = insertAttachmentReferences(
-          storedFiles.map(fileContextReference),
+          referencedFiles.map(fileContextReference),
           options?.selection,
         );
       }
@@ -461,6 +496,31 @@ export function useComposerAttachmentIntake(input: {
         !activePendingIsResponding);
     const hasAttachmentSlot = countReservedAttachments() < PROVIDER_SEND_TURN_MAX_ATTACHMENTS;
     const selection = selectionOverride ?? composerEditorRef.current?.readSelectionRange();
+    const youtube =
+      !bypassAutoAttachment &&
+      pendingUserInputs.length === 0 &&
+      activeThreadId &&
+      !isRevertingCheckpointRef.current &&
+      hasAttachmentSlot &&
+      fileStagingLimit !== null &&
+      stripInlineContextReferences(promptRef.current).trim().length === 0
+        ? parseYouTubeVideoSource(plainText)
+        : null;
+    if (youtube) {
+      const url = youtubeWatchUrl(youtube);
+      if (new Blob([url]).size <= fileStagingLimit!) {
+        void fetchYouTubeMetadata(youtube).then((metadata) => {
+          const title = (metadata.title ?? `YouTube ${youtube.videoId}`)
+            .replace(/[\\/:*?"<>|\p{Cc}]/gu, "-")
+            .slice(0, 200);
+          const file = new File([url], `${title}.url`, { type: YOUTUBE_ATTACHMENT_MIME_TYPE });
+          return addComposerAttachments([file], {
+            video: { youtube: { ...youtube, ...metadata }, delivery: "auto" },
+          });
+        });
+        return true;
+      }
+    }
     const wouldExceedInputLimit = wouldTextPasteExceedLimit({
       valueLength: promptRef.current.length,
       selection: selection ?? { start: 0, end: 0 },

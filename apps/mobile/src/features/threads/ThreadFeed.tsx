@@ -121,7 +121,8 @@ import {
 } from "@t3tools/shared/codexMarkdownDirectives";
 import { CHAT_LIST_ANCHOR_OFFSET, resolveChatListAnchoredEndSpace } from "@t3tools/shared/chatList";
 import { imageMimeType } from "@t3tools/shared/image";
-import { videoMimeType } from "@t3tools/shared/video";
+import { videoMimeType, youtubeWatchUrl } from "@t3tools/shared/video";
+import { tryOpenWebLink } from "../../lib/openExternalUrl";
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { textDirection } from "@t3tools/shared/textDirection";
 import { useFocusEffect, useIsFocused, useNavigation } from "@react-navigation/native";
@@ -815,6 +816,9 @@ function MessageAttachmentFile(props: {
           sizeBytes: String(attachment.sizeBytes),
         });
   const inlineKind = inlineFilePreviewKind(attachment);
+  if (attachment.video?.youtube) {
+    return <YouTubeAttachmentLink attachment={attachment} />;
+  }
   if (inlineKind) {
     return (
       <PresentationSource identifier={sourceIdentifier}>
@@ -1101,6 +1105,7 @@ function UserMessageVideo(props: {
 }) {
   const sourceIdentifier = useId();
   const preview = useLocalAttachmentPreview(props.local);
+  const youtube = props.uploaded?.video?.youtube;
   const current: MediaVideoPreviewSource | null =
     props.local !== null && preview.uri !== null
       ? {
@@ -1109,7 +1114,7 @@ function UserMessageVideo(props: {
           mimeType: props.local.mimeType,
           uri: preview.uri,
         }
-      : props.uploaded !== null
+      : props.uploaded !== null && !youtube
         ? attachmentVideoPreviewSource(props.environmentId, props.uploaded, sourceIdentifier)
         : null;
   // Each copy of a message reopens its local file; keep the last source while the next one loads.
@@ -1121,6 +1126,9 @@ function UserMessageVideo(props: {
     setShown(current);
   }
   const source = current ?? shown;
+  if (youtube && props.uploaded) {
+    return <YouTubeAttachmentLink attachment={props.uploaded} />;
+  }
   if (source === null) {
     return (
       <View className="aspect-video items-center justify-center bg-black">
@@ -1139,6 +1147,26 @@ function UserMessageVideo(props: {
       onPlaybackStart={props.onPlaybackStart}
       borderRadius={20}
     />
+  );
+}
+
+function YouTubeAttachmentLink({ attachment }: { readonly attachment: ChatFileAttachment }) {
+  const gt = useGT();
+  const source = attachment.video?.youtube;
+  if (!source) return null;
+  const url = youtubeWatchUrl(source);
+  return (
+    <Pressable
+      accessibilityRole="link"
+      accessibilityLabel={gt("Open {name} on YouTube", { name: attachment.name })}
+      className="rounded-lg bg-subtle px-3 py-2"
+      onPress={() => void tryOpenWebLink(url)}
+    >
+      <Text className="text-sm text-foreground" numberOfLines={1}>{attachment.name}</Text>
+      <Text className="text-xs text-muted-foreground">
+        {attachment.video?.delivery === "transcript-only" ? gt("Transcript only") : gt("YouTube link")}
+      </Text>
+    </Pressable>
   );
 }
 

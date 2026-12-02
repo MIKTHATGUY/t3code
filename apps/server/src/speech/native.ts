@@ -1,7 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off globalTimers:off - native inference and IPC cleanup need killable Promise boundaries outside the Effect runtime.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeSea from "node:sea";
-import type { SpeechStreamText } from "@t3tools/contracts";
+import type { SpeechStreamText, VideoTranscript } from "@t3tools/contracts";
 import { createSpeechAudio } from "./audio.ts";
 
 // Inline the small child entry so the packaged CLI does not need a separate worker artifact.
@@ -170,6 +170,34 @@ process.on("message", async (message) => {
       if (vad) await vad.streamReset();
       audio = undefined;
       process.send({ type: "t3-speech-reply", ok: true });
+    } else if (message.kind === "segments") {
+      if (model.capabilities.maxTimestampKind === "none")
+        throw new Error("The selected speech model does not provide timestamps.");
+      const step = Math.max(1, Math.min(20_000, model.capabilities.maxAudioMs || 20_000)) * 16;
+      const segments = [];
+      let language;
+      for (let offset = 0; offset < message.pcm.length; offset += step) {
+        const pcm = message.pcm.subarray(offset, offset + step);
+        const result = await model.transcribe(pcm, { ...message.options, timestamps: "segment" });
+        if (result.aborted || result.truncated || (result.text.trim() && !result.segments.length))
+          throw new Error("The speech model did not return a complete timestamped transcript.");
+        if (result.language) language ??= result.language;
+        for (const segment of result.segments) {
+          const text = segment.text.trim();
+          if (!text) continue;
+          if (!Number.isFinite(segment.t0Ms) || !Number.isFinite(segment.t1Ms) ||
+              segment.t0Ms < 0 || segment.t1Ms <= segment.t0Ms)
+            throw new Error("The speech model returned invalid timestamps.");
+          segments.push({
+            startMs: Math.round(segment.t0Ms + offset / 16),
+            endMs: Math.round(segment.t1Ms + offset / 16),
+            text,
+          });
+        }
+      }
+      process.send({ type: "t3-speech-reply", ok: true, transcript: {
+        source: "environment", ...(language ? { language } : {}), segments,
+      } });
     } else if (message.kind === "transcribe") {
       await begin(message, false);
       await feed(message.pcm, true);
@@ -199,6 +227,7 @@ type Reply = {
   readonly languages?: unknown;
   readonly revision?: number;
   readonly preview?: SpeechStreamText | null;
+  readonly transcript?: VideoTranscript;
 };
 
 // transcribe-cpp has an import-only export. Load its disk entry with require so
@@ -444,6 +473,11 @@ async function loadNativeSpeechModelOnce(
       const result = await send({ kind: "transcribe", pcm, options, filterSilence, vadPath });
       if (typeof result.text !== "string") throw new Error("Invalid speech process response.");
       return { text: result.text };
+    },
+    transcribeSegments: async (pcm: Float32Array, options: NativeSpeechOptions) => {
+      const result = await send({ kind: "segments", pcm, options });
+      if (!result.transcript) throw new Error("Invalid speech process response.");
+      return result.transcript;
     },
     dispose,
   };

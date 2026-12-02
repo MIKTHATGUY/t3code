@@ -15,6 +15,7 @@ import {
 } from "@t3tools/shared/nodeRuntime";
 import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
+import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
@@ -38,7 +39,12 @@ import {
 import { makeAntigravityAuth, type AntigravityAuth } from "../AntigravityAuth.ts";
 import * as AntigravityInstallation from "../AntigravityInstallation.ts";
 import { brokenRuntimeError } from "../providerCompatibility.ts";
+import {
+  ANTIGRAVITY_USAGE_LIMITS_LOOKBACK_MS,
+  estimateAntigravityUsageLimits,
+} from "../antigravityUsageLimits.ts";
 import * as AntigravityUsage from "./AntigravityUsage.ts";
+import { makeAntigravityUsageCache, readAntigravityUsage } from "./antigravityUsageReader.ts";
 import {
   antigravityAuthConfigIssue,
   antigravityAuthLabel,
@@ -650,6 +656,20 @@ export const AntigravityDriver: ProviderDriver<
       };
     });
 
+    const usageCache = makeAntigravityUsageCache();
+    const readUsageLimits = Effect.fn("AntigravityDriver.readUsageLimits")(function* () {
+      const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+      const { files } = yield* readAntigravityUsage(
+        path.join(profileDirectory, "antigravity-acp", "conversations"),
+        nowMs - ANTIGRAVITY_USAGE_LIMITS_LOOKBACK_MS,
+        usageCache,
+      );
+      return estimateAntigravityUsageLimits({
+        records: files.flatMap((file) => file.records),
+        nowMs,
+      });
+    });
+
     const provider = yield* makeAntigravityProvider(settings, {
       environment: processEnvironment,
       stampIdentity: classifyModels,
@@ -670,6 +690,18 @@ export const AntigravityDriver: ProviderDriver<
         Effect.provideService(Path.Path, path),
         Effect.orElseSucceed(() => false),
       ),
+      ...(auth.authMethod === "oauth-personal"
+        ? {
+            readUsageLimits: readUsageLimits().pipe(
+              Effect.provideService(FileSystem.FileSystem, fileSystem),
+              Effect.provideService(Path.Path, path),
+              Effect.tapError((cause) =>
+                Effect.logDebug("Could not estimate Antigravity usage limits.", { cause }),
+              ),
+              Effect.orElseSucceed(() => undefined),
+            ),
+          }
+        : {}),
     }).pipe(
       Effect.mapError(
         (cause) =>

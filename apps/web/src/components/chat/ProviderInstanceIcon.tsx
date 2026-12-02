@@ -1,6 +1,7 @@
 import { type CSSProperties, memo } from "react";
 
 import {
+  antigravityModelBrand,
   normalizeProviderAccentColor,
   providerAccentForegroundColor,
   providerInstanceInitials,
@@ -89,6 +90,7 @@ export function resolveProviderInstanceAcpRegistryIconUrl(input: {
 export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
   driverKind: ProviderDriverKind;
   displayName: string;
+  model?: string | undefined;
   accentColor?: string | undefined;
   acpRegistryAgentId?: string | undefined;
   acpRegistryIconUrl?: string | undefined;
@@ -101,6 +103,9 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
   indicatorBackground?: string;
 }) {
   const Icon = PROVIDER_ICON_BY_PROVIDER[props.driverKind] ?? null;
+  const modelBrand = antigravityModelBrand(props.driverKind, props.model);
+  const ModelBrandIcon =
+    modelBrand === "claude" ? ClaudeAI : modelBrand === "openai" ? OpenAI : null;
   const packageIcon = providerClients.get(props.driverKind)?.icon;
   const indicatorBackground = props.indicatorBackground ?? "var(--card)";
   const accentColor = normalizeProviderAccentColor(props.accentColor);
@@ -172,6 +177,22 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
           {providerInstanceInitials(props.displayName)}
         </span>
       )}
+      {ModelBrandIcon ? (
+        // The instance badge holds the bottom-right corner, so the logo shrinks to the opposite one.
+        <span
+          className={cn(
+            "pointer-events-none absolute z-10 flex items-center justify-center rounded-full text-foreground",
+            props.showBadge
+              ? "-top-[12%] -left-[12%] size-[60%]"
+              : "-right-[12%] -bottom-[12%] size-[75%]",
+          )}
+          style={{ backgroundColor: indicatorBackground }}
+          aria-hidden
+        >
+          {/* `!` beats ContextChip's `[&_svg]:size-[1em]`, which would overflow the badge. */}
+          <ModelBrandIcon className="size-[82%]!" />
+        </span>
+      ) : null}
       {isCustomEndpoint ? null : props.showBadge ? (
         <span
           className={cn(
