@@ -7,7 +7,7 @@ import {
 import { transcribeEnvironmentVideo } from "@t3tools/client-runtime/voice-input";
 import { parseVideoCaptions } from "@t3tools/shared/video";
 import * as Option from "effect/Option";
-import { useGT } from "gt-react";
+import { part, plural, useGT } from "gt-react";
 import { Settings2Icon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -72,11 +72,12 @@ export function VideoAttachmentSettings({
       if (request.current === controller) cancel();
     }
   };
-  const reference = video.youtube ? gt("Link only") : gt("File reference");
+  const reference = video.youtube ? gt`Link only` : gt`File reference`;
+  const count = video.transcript?.segments.length ?? 0;
   const modes = [
-    { value: "auto", label: gt("Auto · {reference}", { reference }) },
+    { value: "auto", label: gt`Auto · ${{ reference }}` },
     { value: "file-reference", label: reference },
-    { value: "transcript-only", label: gt("Transcript only") },
+    { value: "transcript-only", label: gt`Transcript only` },
   ] as const;
   const importCaptions = async (file: File) => {
     const transcript =
@@ -94,18 +95,14 @@ export function VideoAttachmentSettings({
     >
       <DialogTrigger
         render={
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label={gt("Video settings for {name}", { name })}
-          />
+          <Button variant="ghost" size="icon-xs" aria-label={gt`Video settings for ${{ name }}`} />
         }
       >
         <Settings2Icon />
       </DialogTrigger>
       <DialogPopup {...composerFloatingLayerProps} className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{gt("Video settings")}</DialogTitle>
+          <DialogTitle>{gt`Video settings`}</DialogTitle>
           <DialogDescription>{name}</DialogDescription>
         </DialogHeader>
         <DialogPanel>
@@ -117,7 +114,7 @@ export function VideoAttachmentSettings({
                 if (delivery !== null) onChange({ delivery });
               }}
             >
-              <SelectTrigger aria-label={gt("Video delivery")}>
+              <SelectTrigger aria-label={gt`Video delivery`}>
                 <SelectValue />
               </SelectTrigger>
               <SelectPopup>
@@ -134,16 +131,10 @@ export function VideoAttachmentSettings({
             </Select>
             <p className="text-sm text-muted-foreground">
               {video.delivery === "transcript-only"
-                ? gt(
-                    "The provider receives timestamped text. The original stays in the attachment.",
-                  )
+                ? gt`The provider receives timestamped text. The original stays in the attachment.`
                 : video.youtube
-                  ? gt(
-                      "The provider receives a YouTube link. Native video delivery is unavailable.",
-                    )
-                  : gt(
-                      "The agent receives a path on the environment. Native video delivery is unavailable.",
-                    )}
+                  ? gt`The provider receives a YouTube link. Native video delivery is unavailable.`
+                  : gt`The agent receives a path on the environment. Native video delivery is unavailable.`}
             </p>
             <input
               ref={picker}
@@ -162,13 +153,11 @@ export function VideoAttachmentSettings({
               disabled={transcribing}
               onClick={() => picker.current?.click()}
             >
-              {video.transcript ? gt("Replace captions") : gt("Import captions")}
+              {video.transcript ? gt`Replace captions` : gt`Import captions`}
             </Button>
             {video.transcript ? (
               <p className="text-xs text-muted-foreground">
-                {gt("{count, plural, one {{count} segment} other {{count} segments}}", {
-                  count: video.transcript.segments.length,
-                })}
+                {gt`${plural({ count }, { one: part`${{ count }} segment`, other: part`${{ count }} segments` })}`}
               </p>
             ) : null}
             {!video.youtube && video.transcript?.source !== "environment" ? (
@@ -180,32 +169,26 @@ export function VideoAttachmentSettings({
                   onClick={transcribing ? cancel : () => void transcribe()}
                 >
                   {transcribing
-                    ? gt("Cancel transcription")
-                    : gt("Transcribe first {minutes} minutes", {
-                        minutes: VIDEO_TRANSCRIPTION_MAX_SECONDS / 60,
-                      })}
+                    ? gt`Cancel transcription`
+                    : gt`Transcribe first ${{ minutes: VIDEO_TRANSCRIPTION_MAX_SECONDS / 60 }} minutes`}
                 </Button>
                 <p className="text-xs text-muted-foreground" role="status">
                   {transcribing
-                    ? gt("Transcribing on the environment…")
+                    ? gt`Transcribing on the environment…`
                     : !uploadedId
-                      ? gt("Transcription is available once the upload finishes.")
-                      : gt("Uses FFmpeg and the installed speech model on the environment.")}
+                      ? gt`Transcription is available once the upload finishes.`
+                      : gt`Uses FFmpeg and the installed speech model on the environment.`}
                 </p>
               </div>
             ) : null}
             {transcriptionFailed ? (
               <p role="alert" className="text-sm text-destructive">
-                {gt(
-                  "Transcription failed. Check FFmpeg and the environment speech model, then retry or import captions.",
-                )}
+                {gt`Transcription failed. Check FFmpeg and the environment speech model, then retry or import captions.`}
               </p>
             ) : null}
             {error ? (
               <p role="alert" className="text-sm text-destructive">
-                {gt(
-                  "Could not import captions. Choose a valid SRT or WebVTT file with a shorter excerpt.",
-                )}
+                {gt`Could not import captions. Choose a valid SRT or WebVTT file with a shorter excerpt.`}
               </p>
             ) : null}
           </div>

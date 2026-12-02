@@ -693,12 +693,14 @@ interface ComposerDraftStoreState {
     },
   ) => string[];
   removeImage: (threadRef: ComposerThreadTarget, imageId: string) => void;
-  /** Returns the ids of files appended; a re-pick that replaces a marker is not listed. */
+  /** Swaps an image's bytes in place, keeping its id so references and position hold. */
+  replaceImageFile: (threadRef: ComposerThreadTarget, imageId: string, file: File) => boolean;
+  /** `addedIds` lists appended files; `committedIds` also lists re-picks that replaced a marker. */
   addFiles: (
     threadRef: ComposerThreadTarget,
     files: ComposerFileAttachment[],
     options?: { allowDuplicates?: boolean; appendReference?: boolean },
-  ) => string[];
+  ) => { addedIds: string[]; committedIds: string[] };
   removeFile: (threadRef: ComposerThreadTarget, fileId: string) => void;
   setVideoOptions: (
     threadRef: ComposerThreadTarget,
@@ -987,8 +989,8 @@ export function composerFileMatchesReattachMarker(
   );
 }
 
-function terminalContextDedupKey(context: TerminalContextDraft): string {
-  return `${context.terminalId}\u0000${context.lineStart}\u0000${context.lineEnd}`;
+export function terminalContextDedupKey(context: TerminalContextDraft): string {
+  return `${context.terminalId}\u0000${context.lineStart}\u0000${context.lineEnd}\u0000${normalizeTerminalContextText(context.text)}`;
 }
 
 function normalizeTerminalContextForThread(
@@ -3737,12 +3739,48 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             return { draftsByThreadKey: nextDraftsByThreadKey };
           });
         },
+        replaceImageFile: (threadRef, imageId, file) => {
+          const threadKey = resolveComposerDraftKey(get(), threadRef) ?? "";
+          const existing = get().draftsByThreadKey[threadKey];
+          const previous = existing?.images.find((image) => image.id === imageId);
+          if (!existing || !previous) return false;
+          const replacement: ComposerImageAttachment = {
+            ...previous,
+            name: file.name,
+            mimeType: file.type,
+            sizeBytes: file.size,
+            previewUrl: URL.createObjectURL(file),
+            file,
+          };
+          set((state) => {
+            const current = state.draftsByThreadKey[threadKey];
+            if (!current) return state;
+            return {
+              draftsByThreadKey: {
+                ...state.draftsByThreadKey,
+                [threadKey]: {
+                  ...current,
+                  images: current.images.map((image) =>
+                    image.id === imageId ? replacement : image,
+                  ),
+                  // Persistence reuses a stored data URL by id, so drop the stale bytes.
+                  persistedAttachments: current.persistedAttachments.filter(
+                    (attachment) => attachment.id !== imageId,
+                  ),
+                },
+              },
+            };
+          });
+          revokeObjectPreviewUrl(previous.previewUrl);
+          return true;
+        },
         addFiles: (threadRef, files, options) => {
           const threadKey = resolveComposerDraftKey(get(), threadRef) ?? "";
           if (threadKey.length === 0 || files.length === 0) {
-            return [];
+            return { addedIds: [], committedIds: [] };
           }
           let acceptedIds: string[] = [];
+          let committedIds: string[] = [];
           set((state) => {
             const existing = state.draftsByThreadKey[threadKey] ?? createEmptyThreadDraft();
             const knownIds = new Set(existing.files.map((file) => file.id));
@@ -3790,6 +3828,10 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
               return state;
             }
             acceptedIds = accepted.map((file) => file.id);
+            const committed = new Set(
+              [...accepted, ...replacements.values()].map((file) => file.id),
+            );
+            committedIds = files.filter((file) => committed.has(file.id)).map((file) => file.id);
             const retained = existing.files.map((file) => replacements.get(file.id) ?? file);
             const prompt =
               replacements.size === 0
@@ -3822,7 +3864,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
               },
             };
           });
-          return acceptedIds;
+          return { addedIds: acceptedIds, committedIds };
         },
         setVideoOptions: (threadRef, fileId, video) => {
           const threadKey = resolveComposerDraftKey(get(), threadRef);

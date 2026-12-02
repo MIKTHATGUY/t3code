@@ -154,7 +154,9 @@ export class SpeechService extends Context.Service<
       pcmBytes: Uint8Array,
       options: SpeechTranscriptionOptions,
     ) => Effect.Effect<string, SpeechError>;
-    readonly transcribeSegments: (pcmBytes: Uint8Array) => Effect.Effect<VideoTranscript, SpeechError>;
+    readonly transcribeSegments: (
+      pcmBytes: Uint8Array,
+    ) => Effect.Effect<VideoTranscript, SpeechError>;
     readonly startStream: (
       options: SpeechTranscriptionOptions,
     ) => Effect.Effect<SpeechStream, SpeechError, Scope.Scope>;
@@ -604,108 +606,109 @@ const make = Effect.gen(function* () {
     options: SpeechTranscriptionOptions,
     timestamped: boolean,
   ) {
-      const settings = yield* readSettings("transcription");
-      return yield* exclusive(
-        "transcription",
-        Effect.gen(function* () {
-          yield* requireSupported;
-          const pcm = yield* Effect.try({
-            try: () => decodeSpeechPcm(pcmBytes),
-            catch: (cause) => speechError("transcription", cause),
+    const settings = yield* readSettings("transcription");
+    return yield* exclusive(
+      "transcription",
+      Effect.gen(function* () {
+        yield* requireSupported;
+        const pcm = yield* Effect.try({
+          try: () => decodeSpeechPcm(pcmBytes),
+          catch: (cause) => speechError("transcription", cause),
+        });
+        if (pcm.length === 0) return "";
+        activeTranscriptions += 1;
+        return yield* Effect.gen(function* () {
+          const definition = selectedModel(settings);
+          const language = effectiveSpeechLanguage(definition, options.speechLanguage);
+          const translateToEnglish =
+            options.speechTranslateToEnglish && definition.supportsTranslation && language !== "en";
+          const modelPath = yield* installedModelPath(definition);
+          const loaded = yield* Effect.tryPromise({
+            try: (signal) =>
+              loadModel(
+                modelPath,
+                definition,
+                AbortSignal.any([signal, lifetime.signal]),
+                settings.speechAcceleration,
+              ),
+            catch: (cause) => speechError("model preparation", cause),
           });
-          if (pcm.length === 0) return "";
-          activeTranscriptions += 1;
-          return yield* Effect.gen(function* () {
-            const definition = selectedModel(settings);
-            const language = effectiveSpeechLanguage(definition, options.speechLanguage);
-            const translateToEnglish =
-              options.speechTranslateToEnglish &&
-              definition.supportsTranslation &&
-              language !== "en";
-            const modelPath = yield* installedModelPath(definition);
-            const loaded = yield* Effect.tryPromise({
-              try: (signal) =>
-                loadModel(
-                  modelPath,
-                  definition,
-                  AbortSignal.any([signal, lifetime.signal]),
-                  settings.speechAcceleration,
-                ),
-              catch: (cause) => speechError("model preparation", cause),
+          const vadPath = timestamped ? undefined : yield* silenceModelPath(loaded, options, false);
+          const dictionary = normalizeSpeechCustomWords(options.speechCustomWords);
+          const customWords = dictionary.map(({ term }) => term);
+          const recognitionWords = speechRecognitionWords(options.speechHints, customWords);
+          // The vocabulary capability guarantees plain transcription, not translation.
+          const vocabularyFor = (inference: LoadedModel) =>
+            inference.supportsVocabulary && !translateToEnglish ? recognitionWords : [];
+          const transcribeWith = (inference: LoadedModel) =>
+            Effect.tryPromise({
+              try: async (signal): Promise<VideoTranscript | { text: string }> => {
+                // Interruption kills the isolated process; the next request reloads the model.
+                signal.addEventListener("abort", () => dropModel(inference), { once: true });
+                const hint = nativeSpeechLanguage(inference.languages, language);
+                const nativeOptions = {
+                  timestamps: "none",
+                  ...(hint ? { language: hint } : {}),
+                  ...(translateToEnglish
+                    ? { task: "translate" as const, targetLanguage: "en" as const }
+                    : {}),
+                  ...(vocabularyFor(inference).length > 0 ? { vocabulary: recognitionWords } : {}),
+                } as const;
+                return timestamped
+                  ? await inference.transcribeSegments(pcm, nativeOptions)
+                  : await inference.transcribe(
+                      pcm,
+                      nativeOptions,
+                      options.speechSilenceFiltering,
+                      vadPath,
+                    );
+              },
+              catch: (cause) => {
+                dropModel(inference);
+                return speechError("inference", cause);
+              },
             });
-            const vadPath = timestamped ? undefined : yield* silenceModelPath(loaded, options, false);
-            const dictionary = normalizeSpeechCustomWords(options.speechCustomWords);
-            const customWords = dictionary.map(({ term }) => term);
-            const recognitionWords = speechRecognitionWords(options.speechHints, customWords);
-            // The vocabulary capability guarantees plain transcription, not translation.
-            const vocabularyFor = (inference: LoadedModel) =>
-              inference.supportsVocabulary && !translateToEnglish ? recognitionWords : [];
-            const transcribeWith = (inference: LoadedModel) =>
-              Effect.tryPromise({
-                try: async (signal): Promise<VideoTranscript | { text: string }> => {
-                  // Interruption kills the isolated process; the next request reloads the model.
-                  signal.addEventListener("abort", () => dropModel(inference), { once: true });
-                  const hint = nativeSpeechLanguage(inference.languages, language);
-                  const nativeOptions = {
-                      timestamps: "none",
-                      ...(hint ? { language: hint } : {}),
-                      ...(translateToEnglish
-                        ? { task: "translate" as const, targetLanguage: "en" as const }
-                        : {}),
-                      ...(vocabularyFor(inference).length > 0
-                        ? { vocabulary: recognitionWords }
-                        : {}),
-                  } as const;
-                  return timestamped
-                    ? await inference.transcribeSegments(pcm, nativeOptions)
-                    : await inference.transcribe(pcm, nativeOptions, options.speechSilenceFiltering, vadPath);
-                },
-                catch: (cause) => {
-                  dropModel(inference);
-                  return speechError("inference", cause);
-                },
-              });
-            let inference = loaded;
-            const result = yield* transcribeWith(loaded).pipe(
-              Effect.catch((error) => {
-                if (!canRetryOnCpu(settings.speechAcceleration, loaded)) return Effect.fail(error);
-                return Effect.tryPromise({
-                  try: (signal) =>
-                    loadModel(
-                      modelPath,
-                      definition,
-                      AbortSignal.any([signal, lifetime.signal]),
-                      "cpu",
-                    ),
-                  catch: (cause) => speechError("model preparation", cause),
-                }).pipe(
-                  Effect.flatMap((cpu) => {
-                    autoCpuModel = definition.id;
-                    inference = cpu;
-                    return transcribeWith(cpu);
-                  }),
-                );
-              }),
-            );
-            if ("segments" in result) return result;
-            const correct = makeSpeechTextCorrector(
-              vocabularyFor(inference).length > 0 ? [] : customWords,
-              dictionary,
-            );
-            return finalizeTranscript(
-              correct(result.text),
-              options,
-              translateToEnglish ? "en" : language === "auto" ? undefined : language,
-            );
-          }).pipe(
-            Effect.ensuring(
-              Effect.sync(() => {
-                activeTranscriptions -= 1;
-              }),
-            ),
+          let inference = loaded;
+          const result = yield* transcribeWith(loaded).pipe(
+            Effect.catch((error) => {
+              if (!canRetryOnCpu(settings.speechAcceleration, loaded)) return Effect.fail(error);
+              return Effect.tryPromise({
+                try: (signal) =>
+                  loadModel(
+                    modelPath,
+                    definition,
+                    AbortSignal.any([signal, lifetime.signal]),
+                    "cpu",
+                  ),
+                catch: (cause) => speechError("model preparation", cause),
+              }).pipe(
+                Effect.flatMap((cpu) => {
+                  autoCpuModel = definition.id;
+                  inference = cpu;
+                  return transcribeWith(cpu);
+                }),
+              );
+            }),
           );
-        }),
-      );
+          if ("segments" in result) return result;
+          const correct = makeSpeechTextCorrector(
+            vocabularyFor(inference).length > 0 ? [] : customWords,
+            dictionary,
+          );
+          return finalizeTranscript(
+            correct(result.text),
+            options,
+            translateToEnglish ? "en" : language === "auto" ? undefined : language,
+          );
+        }).pipe(
+          Effect.ensuring(
+            Effect.sync(() => {
+              activeTranscriptions -= 1;
+            }),
+          ),
+        );
+      }),
+    );
   });
 
   const transcribe: SpeechService["Service"]["transcribe"] = (pcm, options) =>
@@ -716,10 +719,13 @@ const make = Effect.gen(function* () {
     transcribePcm(pcm, DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS, true).pipe(
       Effect.flatMap((result) => Schema.decodeUnknownEffect(VideoTranscript)(result)),
       Effect.catchTag("SchemaError", () =>
-        Effect.fail(new SpeechInvalidAudioError({
-          byteLength: pcm.byteLength,
-          message: "No timestamped speech was found, or the transcript exceeds the attachment limit.",
-        })),
+        Effect.fail(
+          new SpeechInvalidAudioError({
+            byteLength: pcm.byteLength,
+            message:
+              "No timestamped speech was found, or the transcript exceeds the attachment limit.",
+          }),
+        ),
       ),
     );
 

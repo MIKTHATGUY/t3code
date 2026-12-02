@@ -142,9 +142,11 @@ effectIt.live("rejects oversized chunked audio without invoking transcription", 
       expect(transcribe).not.toHaveBeenCalled();
     }).pipe(
       Effect.scoped,
-      Effect.provide(Layer.mergeAll(NodeHttpServer.layerTest, dependencies).pipe(
-        Layer.provideMerge(NodeServices.layer),
-      )),
+      Effect.provide(
+        Layer.mergeAll(NodeHttpServer.layerTest, dependencies).pipe(
+          Layer.provideMerge(NodeServices.layer),
+        ),
+      ),
     );
   }),
 );

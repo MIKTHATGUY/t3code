@@ -35,14 +35,14 @@ export function VideoTranscriptPanel({
         aria-expanded={expanded}
         onClick={() => setExpanded(!expanded)}
       >
-        {gt("Transcript")}
+        {gt`Transcript`}
       </Button>
       {expanded ? (
         <div className="space-y-2 p-2 pt-0">
           <div className="flex flex-wrap items-center gap-2">
             <Input
-              aria-label={gt("Search transcript")}
-              placeholder={gt("Search transcript")}
+              aria-label={gt`Search transcript`}
+              placeholder={gt`Search transcript`}
               value={query}
               onChange={(event) => setQuery(event.currentTarget.value)}
               className="min-w-30 flex-1"
@@ -54,22 +54,22 @@ export function VideoTranscriptPanel({
                 void navigator.clipboard.writeText(vtt()).catch(() =>
                   toastManager.add({
                     type: "error",
-                    title: gt("Could not copy the transcript."),
+                    title: gt`Could not copy the transcript.`,
                   }),
                 )
               }
             >
-              {gt("Copy")}
+              {gt`Copy`}
             </Button>
             <Button variant="ghost" size="sm" onClick={exportTranscript}>
-              {gt("Export WebVTT")}
+              {gt`Export WebVTT`}
             </Button>
           </div>
           <p className="text-xs text-muted-foreground">
             {[
               transcript.source === "captions"
-                ? gt("Imported captions")
-                : gt("Environment transcription"),
+                ? gt`Imported captions`
+                : gt`Environment transcription`,
               transcript.language,
             ]
               .filter(Boolean)
@@ -82,7 +82,7 @@ export function VideoTranscriptPanel({
                   <Button
                     variant="ghost"
                     size="xs"
-                    aria-label={gt("Seek to {time}", { time: formatVideoTimestamp(cue.startMs) })}
+                    aria-label={gt`Seek to ${{ time: formatVideoTimestamp(cue.startMs) }}`}
                     onClick={() => onSeek(cue.startMs)}
                     className="font-mono tabular-nums"
                   >
