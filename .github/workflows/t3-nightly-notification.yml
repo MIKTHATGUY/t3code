@@ -1,0 +1,55 @@
+name: T3 Nightly notification
+
+on:
+  schedule:
+    - cron: "27 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: t3-nightly-notification
+
+jobs:
+  notify:
+    if: github.repository == 'MIKTHATGUY/t3code'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      UPSTREAM_REPO: pingdotgg/t3code
+    steps:
+      - name: Open an issue for the latest unmerged nightly
+        shell: bash
+        run: |
+          tag=$(gh release list --repo "$UPSTREAM_REPO" --limit 50 \
+            --json tagName,publishedAt,isPrerelease,isDraft \
+            --jq '[.[] | select(.isPrerelease and (.isDraft | not) and (.tagName | test("^v[0-9]+\\.[0-9]+\\.[0-9]+-nightly\\.[0-9]{8}\\.[0-9]+$")))] | max_by(.publishedAt) | .tagName // empty')
+          if [[ -z "$tag" ]]; then
+            echo "No published nightly found among the 50 most recent releases."
+            exit 0
+          fi
+
+          default_branch=$(gh api "repos/$GITHUB_REPOSITORY" --jq .default_branch)
+          upstream_owner=${UPSTREAM_REPO%%/*}
+          comparison="$default_branch...$upstream_owner:$tag"
+          ahead=$(gh api "repos/$GITHUB_REPOSITORY/compare/$comparison?per_page=1" --jq .ahead_by)
+          if [[ "$ahead" == 0 ]]; then
+            echo "$tag is already included in $default_branch."
+            exit 0
+          fi
+
+          title="T3 Nightly $tag disponibile"
+          issues=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=all&per_page=100" \
+            --jq '.[] | select(has("pull_request") | not) | .title')
+          if grep -Fxq -- "$title" <<< "$issues"; then
+            echo "An issue already exists for $tag."
+            exit 0
+          fi
+
+          body=$(printf 'T3 Code ha pubblicato la nightly `%s`. Il branch `%s` non la include ancora.\n\n- [Release ufficiale](https://github.com/%s/releases/tag/%s)\n- [Confronto con il fork](https://github.com/%s/compare/%s)\n' \
+            "$tag" "$default_branch" "$UPSTREAM_REPO" "$tag" "$GITHUB_REPOSITORY" "$comparison")
+          gh api --method POST "repos/$GITHUB_REPOSITORY/issues" \
+            -f title="$title" -f body="$body" --jq .html_url
