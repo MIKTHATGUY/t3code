@@ -18,6 +18,7 @@ export function VideoTranscriptPanel({
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState(false);
   const search = query.trim().toLocaleLowerCase();
+  const cueOccurrences = new Map<string, number>();
   const vtt = () => videoTranscriptWebVtt(transcript);
   const exportTranscript = () => {
     const url = URL.createObjectURL(new Blob([vtt()], { type: "text/vtt" }));
@@ -76,22 +77,27 @@ export function VideoTranscriptPanel({
               .join(" · ")}
           </p>
           <ul className="max-h-[min(22vh,14rem)] space-y-1 overflow-y-auto text-sm">
-            {transcript.segments.map((cue, index) =>
-              search && !cue.text.toLocaleLowerCase().includes(search) ? null : (
-                <li key={index} className="flex items-start gap-2">
+            {transcript.segments.map((cue) => {
+              if (search && !cue.text.toLocaleLowerCase().includes(search)) return null;
+              const cueKey = JSON.stringify([cue.startMs, cue.endMs, cue.text]);
+              const occurrence = (cueOccurrences.get(cueKey) ?? 0) + 1;
+              cueOccurrences.set(cueKey, occurrence);
+              return (
+                <li key={`${cueKey}:${occurrence}`} className="flex items-start gap-2">
                   <Button
                     variant="ghost"
                     size="xs"
                     aria-label={gt`Seek to ${{ time: formatVideoTimestamp(cue.startMs) }}`}
                     onClick={() => onSeek(cue.startMs)}
-                    className="font-mono tabular-nums"
                   >
-                    {formatVideoTimestamp(cue.startMs)}
+                    <span className="font-mono tabular-nums">
+                      {formatVideoTimestamp(cue.startMs)}
+                    </span>
                   </Button>
                   <span className="min-w-0 whitespace-pre-wrap break-words py-1">{cue.text}</span>
                 </li>
-              ),
-            )}
+              );
+            })}
           </ul>
         </div>
       ) : null}

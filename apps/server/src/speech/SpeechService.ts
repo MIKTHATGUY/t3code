@@ -115,6 +115,8 @@ export type SpeechError =
   | SpeechDownloadCancelledError
   | SpeechBusyError;
 
+const decodeVideoTranscript = Schema.decodeUnknownEffect(VideoTranscript);
+
 const isSpeechError = Schema.is(
   Schema.Union([
     SpeechInvalidAudioError,
@@ -717,16 +719,17 @@ const make = Effect.gen(function* () {
     );
   const transcribeSegments: SpeechService["Service"]["transcribeSegments"] = (pcm) =>
     transcribePcm(pcm, DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS, true).pipe(
-      Effect.flatMap((result) => Schema.decodeUnknownEffect(VideoTranscript)(result)),
-      Effect.catchTag("SchemaError", () =>
-        Effect.fail(
-          new SpeechInvalidAudioError({
-            byteLength: pcm.byteLength,
-            message:
-              "No timestamped speech was found, or the transcript exceeds the attachment limit.",
-          }),
-        ),
-      ),
+      Effect.flatMap(decodeVideoTranscript),
+      Effect.catchTags({
+        SchemaError: () =>
+          Effect.fail(
+            new SpeechInvalidAudioError({
+              byteLength: pcm.byteLength,
+              message:
+                "No timestamped speech was found, or the transcript exceeds the attachment limit.",
+            }),
+          ),
+      }),
     );
 
   // Stream setup shares the public startStream span.

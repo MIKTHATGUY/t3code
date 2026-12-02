@@ -131,7 +131,7 @@ it("attaches a standalone YouTube paste once and preserves paste as plain text",
   const url = "https://youtu.be/dQw4w9WgXcQ?t=65s";
   expect(intake.foldPastedText(url, true)).toBe(false);
   expect(intake.foldPastedText(`See ${url}`, false)).toBe(false);
-  promptRef.current = "\`\`\`text\n";
+  promptRef.current = "```text\n";
   expect(intake.foldPastedText(url, false)).toBe(false);
   promptRef.current = "";
   expect(intake.foldPastedText(url, false)).toBe(true);
