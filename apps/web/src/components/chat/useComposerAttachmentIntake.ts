@@ -1,5 +1,6 @@
 import { msg } from "gt-react";
 import { m } from "~/i18n/messages";
+import { getFormattingLocale } from "~/i18n/runtime";
 import type { ChatComposerProps } from "./ChatComposer";
 import {
   type ChatFileAttachment,
@@ -121,6 +122,7 @@ export function useComposerAttachmentIntake(input: {
     references: ReadonlyArray<ComposerContextReference>,
     selection?: { start: number; end: number },
     pendingInsertion?: ComposerAttachmentInsertion,
+    focus?: boolean,
   ) => boolean;
 }) {
   const {
@@ -160,6 +162,7 @@ export function useComposerAttachmentIntake(input: {
       readonly video?: ChatFileAttachment["video"];
       readonly selection?: { start: number; end: number };
       readonly skipImageInlineChip?: boolean;
+      readonly focus?: boolean;
     },
   ): Promise<{ readonly inserted: boolean; readonly staged: number }> => {
     const notStaged = { inserted: false, staged: 0 };
@@ -217,6 +220,11 @@ export function useComposerAttachmentIntake(input: {
           : undefined;
       if (matchingReattachMarker) {
         replacedReattachMarkerIds.add(matchingReattachMarker.id);
+      }
+      // Rejected before it reserves a slot that a readable image later in the batch needs.
+      if (attachmentKind === "image" && file.size === 0) {
+        error = m(msg`'${{ name: file.name }}' could not be read as an image.`);
+        continue;
       }
       if (!matchingReattachMarker && reservedCount >= PROVIDER_SEND_TURN_MAX_ATTACHMENTS) {
         error = m(
@@ -284,6 +292,8 @@ export function useComposerAttachmentIntake(input: {
         insertedAny = insertAttachmentReferences(
           referencedFiles.map(fileContextReference),
           options?.selection,
+          undefined,
+          options?.focus,
         );
       }
       if (options?.source?._tag === "pasted-text" && storedFiles.length > 0) {
@@ -292,7 +302,7 @@ export function useComposerAttachmentIntake(input: {
           type: "info",
           title: m(msg`Large paste attached as ${{ name: attached.name }}`),
           description: m(
-            msg`${{ size: formatAttachmentSize(attached.sizeBytes, m) }} · Use ${{ shortcut: isMacPlatform(navigator.platform) ? "⌘⇧V" : "Ctrl+Shift+V" }} to keep a large paste inline.`,
+            msg`${{ size: formatAttachmentSize(attached.sizeBytes, m, getFormattingLocale()) }} · Use ${{ shortcut: isMacPlatform(navigator.platform) ? "⌘⇧V" : "Ctrl+Shift+V" }} to keep a large paste inline.`,
           ),
           data: { hideCopyButton: true },
         });
@@ -411,6 +421,7 @@ export function useComposerAttachmentIntake(input: {
             storedImages.map(imageContextReference),
             undefined,
             pendingInsertion,
+            options?.focus,
           ),
         ) || insertedAny;
     }

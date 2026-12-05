@@ -28,6 +28,7 @@ export {
   postProcessEnvironmentTranscript,
   removeEnvironmentSpeechModel,
   selectEnvironmentSpeechModel,
+  unloadEnvironmentSpeechModel,
   transcribeEnvironmentPcm,
   transcribeEnvironmentVideo,
   updateEnvironmentSpeechAcceleration,
