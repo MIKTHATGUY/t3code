@@ -12,7 +12,6 @@ import { useAtomValue } from "@effect/atom-react";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
 import { resetCreditFailureText } from "@t3tools/client-runtime/state/usage";
 import {
-  isAntigravityThirdPartyWindow,
   type LimitPace,
   paceOf,
   paceRemainingPercent,
@@ -25,7 +24,6 @@ import { Fragment, useLayoutEffect, useState } from "react";
 
 import { usePrimarySettings } from "../../hooks/useSettings";
 import { observeResize } from "../../lib/observeResize";
-import { cn } from "../../lib/utils";
 import { environmentPresentations } from "../../state/presentation";
 import { useEnvironmentScope, readEnvironmentScope } from "../../state/session";
 import { serverEnvironment } from "../../state/server";
@@ -57,33 +55,6 @@ const PACE: Record<LimitPace, { readonly label: string; readonly icon: typeof Ga
     icon: TrendingDownIcon,
   },
 };
-
-/** Claude and GPT stripes over Antigravity's purple fill, slanted against the refill hatch.
- * Below ~65% opacity the light-theme stripes fall under 3:1 against the fill. */
-export function ThirdPartyStripes({
-  className,
-  remaining,
-}: {
-  readonly className: string;
-  readonly remaining: number;
-}) {
-  return (
-    <div
-      aria-hidden
-      className={cn(
-        "absolute left-0 opacity-70 [--stripe-claude:#8f3312] [--stripe-gpt:#4b4860] dark:[--stripe-claude:#f08c62] dark:[--stripe-gpt:#f1f3f7]",
-        className,
-      )}
-      style={{
-        width: `${remaining}%`,
-        // A whole-pixel tile keeps every band the same width; a 45° tile repeats every half diagonal.
-        backgroundImage:
-          "repeating-linear-gradient(45deg, transparent 0 12.5%, var(--stripe-claude) 12.5% 25%, transparent 25% 37.5%, var(--stripe-gpt) 37.5% 46.875%, transparent 46.875% 50%)",
-        backgroundSize: "16px 16px",
-      }}
-    />
-  );
-}
 
 export function barColor(driver: ServerProvider["driver"]): string {
   const presentation = Object.values(PROVIDER_PRESENTATION).find(
@@ -151,12 +122,10 @@ export function usePaceMark(timeLeft: number | null) {
 
 function WindowBar({
   color,
-  striped,
   window,
   now,
 }: {
   readonly color: string;
-  readonly striped: boolean;
   readonly window: ServerProviderUsageWindow;
   readonly now: number;
 }) {
@@ -220,12 +189,9 @@ function WindowBar({
         <div className="absolute inset-x-0 inset-y-1.5 rounded-full bg-muted" />
         {remaining > 0 ? (
           <div
-            className={cn("absolute inset-y-1.5 left-0 rounded-full", striped && "opacity-35")}
+            className="absolute inset-y-1.5 left-0 rounded-full"
             style={{ width: `${remaining}%`, backgroundColor: color }}
           />
-        ) : null}
-        {striped && remaining > 0 ? (
-          <ThirdPartyStripes className="inset-y-1.5 rounded-full" remaining={remaining} />
         ) : null}
       </div>
       {paceMark ? (
@@ -274,12 +240,7 @@ export function LimitWindows({
                 {gt`${{ remaining: remainingPercent(window) }}% left`}
               </span>
             </span>
-            <WindowBar
-              color={color}
-              striped={isAntigravityThirdPartyWindow(driver, window)}
-              window={window}
-              now={now}
-            />
+            <WindowBar color={color} window={window} now={now} />
             <span className="flex items-center gap-2 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
               {pace ? <PaceIcon pace={pace} /> : null}
               <span className="ms-auto shrink-0">{resetsIn ?? ""}</span>

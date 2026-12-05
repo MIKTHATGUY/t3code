@@ -570,15 +570,6 @@ export function antigravityModelFamily(model: string): "claude" | "openai" | nul
   return /^gpt-/i.test(model) ? "openai" : null;
 }
 
-/** Antigravity's Claude & GPT quota, drawn striped so it reads apart from its Gemini quota. */
-export function isAntigravityThirdPartyWindow(
-  driver: ServerProvider["driver"],
-  window: { readonly id: string },
-): boolean {
-  // `agy usage` names those buckets "3p-…".
-  return driver === "antigravity" && window.id.startsWith("3p-");
-}
-
 const WINDOW_KIND_ORDER: Record<ServerProviderUsageWindow["kind"], number> = {
   session: 0,
   weekly: 1,
