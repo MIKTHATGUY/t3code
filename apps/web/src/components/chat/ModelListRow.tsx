@@ -1,5 +1,10 @@
 import { type ProviderDriverKind, type ProviderInstanceId } from "@t3tools/contracts";
-import { T, useGT } from "gt-react";
+import {
+  modelCapabilityDescription,
+  modelCapabilityLabel,
+  type ModelCapabilityTag,
+} from "@t3tools/client-runtime/model-traits";
+import { T, useGT, useMessages } from "gt-react";
 import { memo } from "react";
 import { CheckIcon, StarIcon } from "lucide-react";
 import { getDisplayModelName } from "./providerIconUtils";
@@ -11,6 +16,7 @@ import { cn } from "~/lib/utils";
 import { modelPickerModelKey } from "./modelPickerKeys";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { ModelCapabilityIcon } from "./ModelCapabilityIcon";
 
 export const ModelListRow = memo(function ModelListRow(props: {
   index: number;
@@ -31,11 +37,13 @@ export const ModelListRow = memo(function ModelListRow(props: {
   showInstanceBadge: boolean;
   showNewBadge?: boolean;
   unavailable?: boolean;
+  capabilityTags?: ReadonlyArray<ModelCapabilityTag> | undefined;
   jumpLabel?: string | null;
   disabledReason?: string | null;
   onToggleFavorite: (instanceId: ProviderInstanceId, slug: string) => void;
 }) {
   const gt = useGT();
+  const messages = useMessages();
   const model = {
     slug: props.slug,
     name: props.name,
@@ -104,6 +112,19 @@ export const ModelListRow = memo(function ModelListRow(props: {
       </div>
 
       <div className="flex shrink-0 items-center gap-1.5">
+        {props.capabilityTags?.map((tag) => (
+          <SharedTooltipTrigger
+            key={tag}
+            render={
+              <span className="flex text-muted-foreground/70">
+                <ModelCapabilityIcon tag={tag} className="size-3" />
+                <span className="sr-only">{modelCapabilityLabel(tag, messages)}</span>
+              </span>
+            }
+            label={modelCapabilityDescription(tag, messages)}
+            align="center"
+          />
+        ))}
         <SharedTooltipTrigger
           render={
             <Button

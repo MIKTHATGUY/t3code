@@ -13733,5 +13733,11 @@
   "3f48a92617b7e6ce": "Épinglés",
   "f505b62311ba6476": "Autres environnements",
   "3b4b7b3a42fdd919": ["Désépingler ", ["title"]],
-  "d026e4c5624bd14c": ["Épingler ", ["title"]]
+  "d026e4c5624bd14c": ["Épingler ", ["title"]],
+  "59272e3ec834f41c": "Raisonnement",
+  "df20bb5dab8658c5": "Mode rapide",
+  "5dbb8802002ce4b8": "Contexte long",
+  "6aca5979dca6d7ad": "Vous choisissez combien il raisonne",
+  "dd6d65fe2189ec64": "Peut tourner dans un mode plus rapide",
+  "540bd82e9564588b": "Offre une fenêtre de contexte plus grande"
 }

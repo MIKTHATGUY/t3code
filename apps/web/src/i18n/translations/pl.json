@@ -24577,5 +24577,13 @@
   "3f48a92617b7e6ce": "Przypięte",
   "f505b62311ba6476": "Pozostałe środowiska",
   "36fe056f9e13d36f": ["Odepnij ", ["label"]],
-  "b71568956ab7ff02": ["Przypnij ", ["label"]]
+  "b71568956ab7ff02": ["Przypnij ", ["label"]],
+  "59272e3ec834f41c": "Rozumowanie",
+  "df20bb5dab8658c5": "Tryb szybki",
+  "5dbb8802002ce4b8": "Długi kontekst",
+  "6aca5979dca6d7ad": "Pozwala wybrać, ile rozumuje",
+  "dd6d65fe2189ec64": "Może działać w szybszym trybie",
+  "540bd82e9564588b": "Oferuje większe okno kontekstu",
+  "36d6ac8a7486765b": "Filtruj według możliwości",
+  "44b8401ca39efb66": "Żaden model nie pasuje do tych filtrów"
 }

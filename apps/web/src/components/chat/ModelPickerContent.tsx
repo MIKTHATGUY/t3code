@@ -15,6 +15,11 @@ import {
   providerUpdateChannelLags,
 } from "@t3tools/client-runtime/providerUpdateRequiredModels";
 import { groupModelsBySubProvider } from "@t3tools/client-runtime/providerSubProviders";
+import {
+  MODEL_CAPABILITY_TAGS,
+  modelCapabilityLabel,
+  type ModelCapabilityTag,
+} from "@t3tools/client-runtime/model-traits";
 import { useNavigate } from "@tanstack/react-router";
 import { LegendList, type LegendListRef } from "@legendapp/list/react";
 import {
@@ -29,6 +34,7 @@ import {
 } from "react";
 import { ChevronRightIcon } from "lucide-react";
 import { ModelListRow } from "./ModelListRow";
+import { ModelCapabilityIcon } from "./ModelCapabilityIcon";
 import { ModelPickerSidebar } from "./ModelPickerSidebar";
 import { useProviderWorkspaceSnapshotRefresh } from "./useProviderWorkspaceSnapshotRefresh";
 import { getProviderStatusMessage, hasProviderSetup } from "./ProviderStatusBanner";
@@ -65,7 +71,7 @@ import { announce } from "~/lib/announce";
 import { cn } from "~/lib/utils";
 import { getVirtualizedScrollFadeClassName } from "../ui/scroll-area";
 import { TooltipProvider } from "../ui/tooltip";
-import { InlineButton } from "../ui/button";
+import { Button, InlineButton } from "../ui/button";
 import { Badge } from "../ui/badge";
 import {
   isProviderInstancePickerReady,
@@ -91,6 +97,7 @@ type ModelPickerItem = {
   continuationGroupKey?: string | undefined;
   isLegacy?: boolean | undefined;
   isUnavailable?: boolean | undefined;
+  capabilityTags?: ReadonlyArray<ModelCapabilityTag> | undefined;
 };
 
 export function resolveModelPickerSelectedModel(input: {
@@ -178,6 +185,7 @@ const MODEL_LIST_ESTIMATED_ITEM_SIZE = 32;
 const ROW_UNITS = 8;
 const ROW_SEPARATOR_UNITS = 0.5;
 const LIST_CHROME_UNITS = 15.5;
+const CAPABILITY_FILTER_UNITS = 7;
 
 function ModelListSeparator() {
   return <div className="h-0.5" />;
@@ -386,6 +394,9 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     onOpenProviderSetup,
   } = props;
   const [searchQuery, setSearchQuery] = useState("");
+  const [capabilityFilter, setCapabilityFilter] = useState<ReadonlySet<ModelCapabilityTag>>(
+    () => new Set(),
+  );
   const modelListRef = useRef<LegendListRef | null>(null);
   const pickerContentRef = useRef<HTMLDivElement>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes this picker's mount to global keydown handlers
@@ -617,6 +628,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
           ...(model.badge ? { badge: model.badge } : {}),
           ...(model.isLegacy ? { isLegacy: true } : {}),
           ...(model.isUnavailable ? { isUnavailable: true } : {}),
+          ...(model.capabilityTags ? { capabilityTags: model.capabilityTags } : {}),
           instanceId,
           driverKind: entry.driverKind,
           instanceDisplayName: entry.displayName,
@@ -697,10 +709,36 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     return [...available, ...disabled];
   })();
   const showSidebar = !isSearching && sidebarInstanceEntries.length > 0;
+  const anyModelHasCapabilities = flatModels.some((model) => model.capabilityTags?.length);
+  // Offers only what the shown tab can match, plus any filter still on so it can be turned off.
+  const capabilityFilterTags = MODEL_CAPABILITY_TAGS.filter(
+    (tag) =>
+      capabilityFilter.has(tag) ||
+      flatModels.some(
+        (model) =>
+          model.capabilityTags?.includes(tag) &&
+          matchesLockedProvider(model) &&
+          (isSearching ||
+            (selectedInstanceId === "favorites"
+              ? favoritesSet.has(providerModelKey(model.instanceId, model.slug))
+              : model.instanceId === selectedInstanceId)),
+      ),
+  );
+  const toggleCapabilityFilter = (tag: ModelCapabilityTag) => {
+    setCapabilityFilter((current) => {
+      const next = new Set(current);
+      if (!next.delete(tag)) next.add(tag);
+      return next;
+    });
+  };
   const instanceOrder = instanceEntries.map((entry) => entry.instanceId);
 
+  const matchesCapabilityFilter = (model: ModelPickerItem) =>
+    [...capabilityFilter].every((tag) => model.capabilityTags?.includes(tag));
+
   const filteredModels = (() => {
-    let result = flatModels;
+    let result =
+      capabilityFilter.size > 0 ? flatModels.filter(matchesCapabilityFilter) : flatModels;
 
     if (searchQuery.trim()) {
       const candidates =
@@ -972,7 +1010,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
             : isSearching
               ? { height: searchHeight }
               : {
-                  minHeight: `min(calc(var(--spacing) * ${tallestTabUnits + LIST_CHROME_UNITS} + 1px), calc(var(--spacing) * 86.5))`,
+                  minHeight: `min(calc(var(--spacing) * ${tallestTabUnits + LIST_CHROME_UNITS + (anyModelHasCapabilities ? CAPABILITY_FILTER_UNITS : 0)} + 1px), calc(var(--spacing) * 86.5))`,
                 }
         }
         data-model-picker-content="true"
@@ -1139,6 +1177,30 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
               onTouchStart={(e) => e.stopPropagation()}
             />
 
+            {capabilityFilterTags.length > 0 ? (
+              <div
+                role="group"
+                aria-label={gt`Filter by capability`}
+                className="flex shrink-0 flex-wrap gap-1 px-2 pt-1.5 pb-0.5"
+              >
+                {capabilityFilterTags.map((tag) => (
+                  <Button
+                    key={tag}
+                    variant="ghost-muted"
+                    size="xs-pill"
+                    aria-pressed={capabilityFilter.has(tag)}
+                    data-pressed={capabilityFilter.has(tag) ? "" : undefined}
+                    onClick={() => toggleCapabilityFilter(tag)}
+                    // Keeps focus in the search box so arrow keys still move through the list.
+                    onMouseDown={(event) => event.preventDefault()}
+                  >
+                    <ModelCapabilityIcon tag={tag} />
+                    {modelCapabilityLabel(tag, messages)}
+                  </Button>
+                ))}
+              </div>
+            ) : null}
+
             <ModelPickerList
               listRef={modelListRef}
               itemKeys={filteredItemKeys}
@@ -1235,6 +1297,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                     showInstanceBadge={badgedInstanceIds.has(model.instanceId)}
                     showNewBadge={model.badge === "new"}
                     unavailable={model.isUnavailable === true}
+                    capabilityTags={model.capabilityTags}
                     jumpLabel={modelJumpLabelByKey.get(modelKey) ?? null}
                     disabledReason={disabledReason}
                     onToggleFavorite={toggleFavorite}
@@ -1250,7 +1313,9 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                   ? gt`No favorites yet`
                   : workspaceModelsScanning
                     ? gt`Searching project models...`
-                    : gt`No models found`
+                    : capabilityFilter.size > 0
+                      ? gt`No models match these filters`
+                      : gt`No models found`
               }
               onRequestClose={onRequestClose}
               onOpenProviderSetup={onOpenProviderSetup}

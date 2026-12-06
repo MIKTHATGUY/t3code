@@ -22998,5 +22998,13 @@
   "3f48a92617b7e6ce": "Angeheftet",
   "f505b62311ba6476": "Andere Umgebungen",
   "36fe056f9e13d36f": [["label"], " loslösen"],
-  "b71568956ab7ff02": [["label"], " anheften"]
+  "b71568956ab7ff02": [["label"], " anheften"],
+  "59272e3ec834f41c": "Reasoning",
+  "df20bb5dab8658c5": "Schnellmodus",
+  "5dbb8802002ce4b8": "Langer Kontext",
+  "6aca5979dca6d7ad": "Du wählst, wie viel es nachdenkt",
+  "dd6d65fe2189ec64": "Kann in einem schnelleren Modus laufen",
+  "540bd82e9564588b": "Bietet ein größeres Kontextfenster",
+  "36d6ac8a7486765b": "Nach Fähigkeit filtern",
+  "44b8401ca39efb66": "Keine Modelle passen zu diesen Filtern"
 }

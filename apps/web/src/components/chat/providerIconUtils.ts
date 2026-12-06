@@ -1,5 +1,6 @@
 import type { ProviderDriverKind } from "@t3tools/contracts";
 import { resolveModelShortName } from "@t3tools/client-runtime/provider-clients";
+import type { ModelCapabilityTag } from "@t3tools/client-runtime/model-traits";
 
 export type ModelEsque = {
   slug: string;
@@ -11,6 +12,7 @@ export type ModelEsque = {
   badge?: "new" | undefined;
   isLegacy?: boolean | undefined;
   isUnavailable?: boolean | undefined;
+  capabilityTags?: ReadonlyArray<ModelCapabilityTag> | undefined;
 };
 
 function escapeRegExp(value: string): string {

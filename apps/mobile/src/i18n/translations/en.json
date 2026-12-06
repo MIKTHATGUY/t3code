@@ -13473,5 +13473,11 @@
   "3f48a92617b7e6ce": "Pinned",
   "f505b62311ba6476": "Other environments",
   "3b4b7b3a42fdd919": ["Unpin ", ["title"]],
-  "d026e4c5624bd14c": ["Pin ", ["title"]]
+  "d026e4c5624bd14c": ["Pin ", ["title"]],
+  "59272e3ec834f41c": "Reasoning",
+  "df20bb5dab8658c5": "Fast mode",
+  "5dbb8802002ce4b8": "Long context",
+  "6aca5979dca6d7ad": "Lets you choose how much it reasons",
+  "dd6d65fe2189ec64": "Can run in a faster mode",
+  "540bd82e9564588b": "Offers a larger context window"
 }

@@ -22930,5 +22930,13 @@
   "3f48a92617b7e6ce": "Fijados",
   "f505b62311ba6476": "Otros entornos",
   "36fe056f9e13d36f": ["Desfijar ", ["label"]],
-  "b71568956ab7ff02": ["Fijar ", ["label"]]
+  "b71568956ab7ff02": ["Fijar ", ["label"]],
+  "59272e3ec834f41c": "Razonamiento",
+  "df20bb5dab8658c5": "Modo rápido",
+  "5dbb8802002ce4b8": "Contexto largo",
+  "6aca5979dca6d7ad": "Te permite elegir cuánto razona",
+  "dd6d65fe2189ec64": "Puede ejecutarse en un modo más rápido",
+  "540bd82e9564588b": "Ofrece una ventana de contexto más grande",
+  "36d6ac8a7486765b": "Filtrar por capacidad",
+  "44b8401ca39efb66": "Ningún modelo coincide con estos filtros"
 }

@@ -22,6 +22,61 @@ export function isReasoningControl(descriptor: ProviderOptionDescriptor): boolea
   );
 }
 
+export const MODEL_CAPABILITY_TAGS = ["reasoning", "fast", "longContext"] as const;
+export type ModelCapabilityTag = (typeof MODEL_CAPABILITY_TAGS)[number];
+
+/** What a model offers, read from the controls its provider exposes for it. */
+export function modelCapabilityTags(
+  descriptors: ReadonlyArray<ProviderOptionDescriptor> | undefined,
+): ReadonlyArray<ModelCapabilityTag> {
+  if (!descriptors?.length) return [];
+  const tags: ModelCapabilityTag[] = [];
+  if (descriptors.some(isReasoningControl)) tags.push("reasoning");
+  if (
+    descriptors.some(
+      (descriptor) => descriptor.id === "fastMode" || descriptor.id === "serviceTier",
+    )
+  ) {
+    tags.push("fast");
+  }
+  if (
+    descriptors.some(
+      (descriptor) =>
+        descriptor.id === "contextWindow" &&
+        descriptor.type === "select" &&
+        descriptor.options.length > 1,
+    )
+  ) {
+    tags.push("longContext");
+  }
+  return tags;
+}
+
+export function modelCapabilityLabel(tag: ModelCapabilityTag, resolve: M = mFallback): string {
+  switch (tag) {
+    case "reasoning":
+      return resolve(msg({ context: "model capability: adjustable thinking effort" })`Reasoning`);
+    case "fast":
+      return resolve(msg({ context: "model capability" })`Fast mode`);
+    case "longContext":
+      return resolve(msg({ context: "model capability: larger context window" })`Long context`);
+  }
+}
+
+export function modelCapabilityDescription(
+  tag: ModelCapabilityTag,
+  resolve: M = mFallback,
+): string {
+  switch (tag) {
+    case "reasoning":
+      return resolve(msg`Lets you choose how much it reasons`);
+    case "fast":
+      return resolve(msg`Can run in a faster mode`);
+    case "longContext":
+      return resolve(msg`Offers a larger context window`);
+  }
+}
+
 export function isReasoningSelect(
   descriptor: ProviderOptionDescriptor,
 ): descriptor is Extract<ProviderOptionDescriptor, { type: "select" }> {

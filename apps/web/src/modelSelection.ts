@@ -19,6 +19,7 @@ import {
 import { getComposerProviderState } from "./components/chat/composerProviderState";
 import { type ClientSettings, UnifiedSettings } from "@t3tools/contracts/settings";
 import { resolveModelPreferences } from "@t3tools/shared/serverSettings";
+import { type ModelCapabilityTag, modelCapabilityTags } from "@t3tools/client-runtime/model-traits";
 import * as Arr from "effect/Array";
 import * as Equal from "effect/Equal";
 import * as Result from "effect/Result";
@@ -72,6 +73,7 @@ export interface AppModelOption {
   isDefault?: boolean;
   isLegacy?: boolean;
   isUnavailable?: boolean;
+  capabilityTags?: ReadonlyArray<ModelCapabilityTag>;
 }
 
 function appendUnavailableDynamicModelSelection(
@@ -109,6 +111,8 @@ function toAppModelOption(
   if (model.badge) option.badge = model.badge;
   if (model.isDefault) option.isDefault = true;
   if (model.isLegacy) option.isLegacy = true;
+  const capabilityTags = modelCapabilityTags(model.capabilities?.optionDescriptors);
+  if (capabilityTags.length > 0) option.capabilityTags = capabilityTags;
   return option;
 }
 

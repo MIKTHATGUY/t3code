@@ -13676,5 +13676,11 @@
   "3f48a92617b7e6ce": "Fixados",
   "f505b62311ba6476": "Outros ambientes",
   "3b4b7b3a42fdd919": ["Desafixar ", ["title"]],
-  "d026e4c5624bd14c": ["Fixar ", ["title"]]
+  "d026e4c5624bd14c": ["Fixar ", ["title"]],
+  "59272e3ec834f41c": "Raciocínio",
+  "df20bb5dab8658c5": "Modo rápido",
+  "5dbb8802002ce4b8": "Contexto longo",
+  "6aca5979dca6d7ad": "Permite escolher quanto ele raciocina",
+  "dd6d65fe2189ec64": "Pode rodar em um modo mais rápido",
+  "540bd82e9564588b": "Oferece uma janela de contexto maior"
 }

@@ -22639,5 +22639,13 @@
   "3f48a92617b7e6ce": "Pinned",
   "f505b62311ba6476": "Other environments",
   "36fe056f9e13d36f": ["Unpin ", ["label"]],
-  "b71568956ab7ff02": ["Pin ", ["label"]]
+  "b71568956ab7ff02": ["Pin ", ["label"]],
+  "59272e3ec834f41c": "Reasoning",
+  "df20bb5dab8658c5": "Fast mode",
+  "5dbb8802002ce4b8": "Long context",
+  "6aca5979dca6d7ad": "Lets you choose how much it reasons",
+  "dd6d65fe2189ec64": "Can run in a faster mode",
+  "540bd82e9564588b": "Offers a larger context window",
+  "36d6ac8a7486765b": "Filter by capability",
+  "44b8401ca39efb66": "No models match these filters"
 }
