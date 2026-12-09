@@ -31,6 +31,7 @@ export {
   unloadEnvironmentSpeechModel,
   transcribeEnvironmentPcm,
   transcribeEnvironmentVideo,
+  fetchEnvironmentYouTubeVideo,
   updateEnvironmentSpeechAcceleration,
   updateEnvironmentSpeechModelUnloadTimeout,
 } from "./environment.ts";

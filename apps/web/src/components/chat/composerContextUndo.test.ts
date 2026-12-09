@@ -1,7 +1,7 @@
-import { type PreviewAnnotationPayload } from "@t3tools/contracts";
+import { type PreviewAnnotationPayload, YOUTUBE_ATTACHMENT_MIME_TYPE } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import type { ComposerImageAttachment } from "../../composerDraftStore";
+import type { ComposerFileAttachment, ComposerImageAttachment } from "../../composerDraftStore";
 import { buildMessageContext, previewAnnotationContextId } from "../../lib/composerContextRecords";
 import {
   reconcileAttachmentContextReferences,
@@ -41,6 +41,26 @@ function retention(): RetainedAttachmentContextPayloads {
 }
 
 describe("reconcileAttachmentContextReferences", () => {
+  it("keeps a YouTube card that has no inline chip while the prompt changes", () => {
+    const youtube = {
+      type: "file",
+      id: "youtube-1",
+      name: "Talk.txt",
+      mimeType: YOUTUBE_ATTACHMENT_MIME_TYPE,
+      sizeBytes: 10,
+      file: new File(["transcript"], "Talk.txt"),
+      video: { delivery: "auto", youtube: { videoId: "dQw4w9WgXcQ", startSeconds: 0 } },
+    } satisfies ComposerFileAttachment;
+    const changes = reconcileAttachmentContextReferences({
+      referencedContextIds: new Set(),
+      files: [youtube],
+      images: [],
+      previewAnnotations: [],
+      retained: retention(),
+    });
+    expect(changes.filesToRemove).toEqual([]);
+  });
+
   it("restores an annotation and its screenshot attachment after undo", () => {
     const retained = retention();
     const removed = reconcileAttachmentContextReferences({

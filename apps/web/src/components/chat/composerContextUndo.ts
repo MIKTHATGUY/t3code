@@ -93,6 +93,8 @@ export function reconcileAttachmentContextReferences(input: {
   );
   const filesToRemove: string[] = [];
   for (const file of input.files) {
+    // A YouTube attachment shows as a card in the strip and never gets an inline chip.
+    if (file.video?.youtube) continue;
     const contextId = fileContextReference(file).contextId;
     if (input.referencedContextIds.has(contextId)) continue;
     input.retained.files.set(contextId, file);

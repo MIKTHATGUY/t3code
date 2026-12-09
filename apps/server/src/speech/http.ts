@@ -20,6 +20,7 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
+import * as HttpClient from "effect/http/HttpClient";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
@@ -34,6 +35,7 @@ import * as SpeechPostProcessing from "./postProcessing.ts";
 import * as CloudSpeech from "./CloudSpeech.ts";
 import * as SpeechService from "./SpeechService.ts";
 import { extractVideoAudio } from "./videoAudio.ts";
+import { fetchYouTubeVideo } from "./youtubeVideo.ts";
 import * as ServerConfig from "../config.ts";
 
 const MAX_TRANSCRIBE_BODY_BYTES = SpeechService.MAX_SPEECH_BYTES + SPEECH_MAX_OPTIONS_BYTES + 4;
@@ -92,6 +94,7 @@ export const speechHttpApiLayer = HttpApiBuilder.group(
     const config = yield* ServerConfig.ServerConfig;
     const fs = yield* FileSystem.FileSystem;
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    const http = yield* HttpClient.HttpClient;
     const guard = Effect.fnUntraced(function* (
       endpoint: string,
       scope: AuthEnvironmentScope = AuthOrchestrationOperateScope,
@@ -116,6 +119,19 @@ export const speechHttpApiLayer = HttpApiBuilder.group(
           const result = yield* transcription;
           if (Option.isNone(result)) return yield* failEnvironmentInvalidRequest("speech_busy");
           return result.value;
+        }),
+      )
+      .handle(
+        "youtubeVideo",
+        Effect.fn("environment.voice.youtubeVideo")(function* (args) {
+          yield* guard(args.endpoint.name);
+          return yield* fetchYouTubeVideo(args.payload.videoId).pipe(
+            Effect.provideService(HttpClient.HttpClient, http),
+            Effect.timeoutOrElse({
+              duration: "20 seconds",
+              orElse: () => failEnvironmentInvalidRequest("youtube_unavailable"),
+            }),
+          );
         }),
       )
       .handle(

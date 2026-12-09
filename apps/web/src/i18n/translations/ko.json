@@ -21611,5 +21611,10 @@
   "3217c96b939eb908": "Export WebVTT",
   "cf8dd67d8df662e5": "Imported captions",
   "e670111c8289a318": "Environment transcription",
-  "fbe25326cf10b2b4": ["Seek to ", ["time"]]
+  "fbe25326cf10b2b4": ["Seek to ", ["time"]],
+  "620a6d766b522111": "링크 및 스크립트",
+  "4beb42c011d0860b": [["deliveryLabel"], " · 약 ", ["tokens"], "토큰"],
+  "58ed2a6c24c4725b": ["약 ", ["tokens"], "토큰"],
+  "664a8f6944e6e4b2": "자동 · 링크 및 스크립트",
+  "c8761deaa6ed3f61": "에이전트는 YouTube 링크와 타임스탬프가 포함된 전체 스크립트 파일을 받습니다. 네이티브 동영상 전달은 사용할 수 없습니다."
 }

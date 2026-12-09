@@ -48,7 +48,11 @@ import {
   LinkIcon,
   PlayIcon,
 } from "lucide-react";
-import { videoAttachmentLabel, youtubeThumbnailUrl } from "@t3tools/shared/video";
+import {
+  formatVideoTimestamp,
+  videoAttachmentLabel,
+  youtubeThumbnailUrl,
+} from "@t3tools/shared/video";
 import { Button, InlineButton } from "../ui/button";
 import { TimelineSystemDivider } from "./TimelineSystemDivider";
 import { FreshSessionRow, ModelSwitchRow } from "./V2LifecycleRow";
@@ -239,7 +243,13 @@ function UserVideoAttachment({
             loading="lazy"
             className="absolute inset-0 size-full object-cover"
           />
+          <span className="absolute inset-0 bg-black/25" />
           <PlayIcon className="relative size-4 fill-current drop-shadow-md" />
+          {youtube.durationSeconds ? (
+            <span className="absolute right-1 bottom-1 rounded-sm bg-black/80 px-1 text-3xs font-medium tabular-nums">
+              {formatVideoTimestamp(youtube.durationSeconds * 1000)}
+            </span>
+          ) : null}
         </span>
         <span className="min-w-0">
           <span className="line-clamp-2 text-xs leading-4 font-medium">

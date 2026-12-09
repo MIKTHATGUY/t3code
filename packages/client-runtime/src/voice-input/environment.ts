@@ -82,6 +82,16 @@ export const transcribeEnvironmentVideo = (prepared: PreparedConnection, attachm
     run: ({ client, headers }) => client.transcribeVideo({ headers, payload: { attachmentId } }),
   });
 
+export const fetchEnvironmentYouTubeVideo = (prepared: PreparedConnection, videoId: string) =>
+  request({
+    group: "voice",
+    prepared,
+    method: "POST",
+    timeoutMs: 25_000,
+    path: (urls) => urls.youtubeVideo(),
+    run: ({ client, headers }) => client.youtubeVideo({ headers, payload: { videoId } }),
+  });
+
 export const getCloudSpeechKeys = (prepared: PreparedConnection) =>
   request({
     group: "voice",

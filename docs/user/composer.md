@@ -169,11 +169,11 @@ When a preview asks for a file password, enter it and select **Unlock**. T3 Code
 
 Select an image or video attachment or link to preview it.
 
-On web and desktop, paste a YouTube video URL into an empty composer to attach it. T3 Code asks YouTube for the video's title, channel, and thumbnail. Use paste as plain text (`Cmd+Shift+V` or `Ctrl+Shift+V`) to keep the URL in the message instead. The YouTube player loads only when you open the preview.
+On web and desktop, paste a YouTube video URL into an empty composer to attach it. The environment asks YouTube for the video's title, channel, length, and captions, and the attachment shows an estimate of the tokens its transcript adds. Use paste as plain text (`Cmd+Shift+V` or `Ctrl+Shift+V`) to keep the URL in the message instead. The YouTube player loads only when you open the preview.
 
 Open a video attachment's settings to import SRT or WebVTT captions. For an uploaded MP4, MOV, WebM, or MKV, you can also transcribe the first two minutes using FFmpeg on the environment's PATH and an installed environment speech model that supports timestamps. Transcription runs on the environment where the upload is stored. Open the video preview to search, seek, copy, or export the transcript.
 
-**Auto** currently sends an environment file reference for an upload or a YouTube link for a YouTube attachment. Choose **Transcript only** to send timestamped text while keeping the original video available in the thread. The configured agent transports do not currently expose a verified native video input.
+**Auto** sends an environment file reference for an upload. For YouTube it sends the link plus, when the video has captions, a file with the full timestamped transcript that the agent can read; choose **Link only** to leave the transcript out. Choose **Transcript only** to send timestamped text while keeping the original video available in the thread. The configured agent transports do not currently expose a verified native video input.
 
 - **Web and desktop**: Right-click media to save it or copy its path/URL.
 - **Mobile**: Long-press a thumbnail and choose **Save or share**.

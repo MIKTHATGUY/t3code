@@ -7,6 +7,7 @@ import {
 } from "@t3tools/contracts";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { makeThreadRequestsResolvedAnnouncer } from "@t3tools/client-runtime/state/thread-requests";
+import * as Option from "effect/Option";
 import { expect, it, vi } from "vite-plus/test";
 import { act, render } from "../../../test/render";
 import {
@@ -29,6 +30,18 @@ vi.mock("../../lib/imageCompression", async (importOriginal) => ({
   prepareImageForAttachment: compression.prepare,
 }));
 vi.mock("../../hooks/showThreadUndoNotice", () => ({ showThreadUndoNotice: vi.fn() }));
+const youtubeVideo = vi.hoisted(() => vi.fn());
+vi.mock("@t3tools/client-runtime/voice-input", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@t3tools/client-runtime/voice-input")>()),
+  fetchEnvironmentYouTubeVideo: youtubeVideo,
+}));
+vi.mock("../../speech/runEnvironmentSpeech", () => ({
+  runEnvironmentSpeech: (details: unknown) => Promise.resolve(details),
+}));
+vi.mock("../../state/session", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../state/session")>()),
+  usePreparedConnection: () => Option.some({}),
+}));
 
 type IntakeInput = Parameters<typeof useComposerAttachmentIntake>[0];
 type Intake = ReturnType<typeof useComposerAttachmentIntake>;
@@ -86,17 +99,19 @@ it("attaches a standalone YouTube paste once and preserves paste as plain text",
     if (addFiles.mock.calls.length === 2) bothAdded.resolve();
     return store.addFiles(target, files);
   });
-  const oEmbed = vi.fn(async (_url: string | URL | Request) =>
-    Response.json({ title: "Never Gonna Give You Up", author_name: "Rick Astley" }),
-  );
-  vi.stubGlobal("fetch", oEmbed);
-  using _fetch = { [Symbol.dispose]: () => vi.unstubAllGlobals() };
+  youtubeVideo.mockReturnValue({
+    title: "Never Gonna Give You Up",
+    channel: "Rick Astley",
+    durationSeconds: 213,
+    captions: { language: "en", generated: false, text: "[00:00] We're no strangers to love" },
+  });
   await using _screen = await render(
     <Harness
       ready={(value) => {
         intake = value;
       }}
       input={{
+        environmentId,
         activeThreadId: threadId,
         activePendingProgress: null,
         activePendingIsResponding: false,
@@ -131,11 +146,21 @@ it("attaches a standalone YouTube paste once and preserves paste as plain text",
   expect(intake.foldPastedText(url, false)).toBe(true);
   expect(intake.foldPastedText("https://youtube.com/watch?v=dQw4w9WgXcQ&t=1m5s", false)).toBe(true);
   await bothAdded.promise;
-  expect(String(oEmbed.mock.calls[0]?.[0])).toBe(
-    "https://www.youtube.com/oembed?format=json&url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3DdQw4w9WgXcQ",
-  );
+  expect(youtubeVideo).toHaveBeenCalledWith({}, "dQw4w9WgXcQ");
   const [attached] = addFiles.mock.calls[0]![0];
-  expect(attached?.name).toBe("Never Gonna Give You Up.url");
+  expect(attached?.name).toBe("Never Gonna Give You Up.txt");
+  expect(await attached?.file?.text()).toBe(
+    [
+      "YouTube video: https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=65s",
+      "Title: Never Gonna Give You Up",
+      "Channel: Rick Astley",
+      "Duration: 03:33",
+      "Transcript: uploaded captions (en)",
+      "",
+      "[00:00] We're no strangers to love",
+      "",
+    ].join("\n"),
+  );
   expect(attached?.video).toEqual({
     delivery: "auto",
     youtube: {
@@ -143,6 +168,8 @@ it("attaches a standalone YouTube paste once and preserves paste as plain text",
       startSeconds: 65,
       title: "Never Gonna Give You Up",
       channel: "Rick Astley",
+      durationSeconds: 213,
+      captions: { language: "en", generated: false },
     },
   });
   expect(addFiles.mock.results.map((result) => result.value)).toEqual([
@@ -209,6 +236,7 @@ it.each(["available", "full", "duplicate"] as const)(
       <>
         <Harness
           input={{
+            environmentId,
             activeThreadId: threadId,
             activePendingProgress: null,
             activePendingIsResponding: false,
@@ -304,6 +332,7 @@ it("prepares a repeated paste without a tile, and still keeps a different image"
     return ids;
   };
   const input = {
+    environmentId: EnvironmentId.make("intake-preparing"),
     activeThreadId: ThreadId.make("thread"),
     activePendingProgress: null,
     activePendingIsResponding: false,

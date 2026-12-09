@@ -9,7 +9,7 @@ import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import * as HttpServerRespondable from "effect/http/HttpServerRespondable";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import { ChatAttachmentId } from "./chatAttachment.ts";
-import { VideoTranscript } from "./videoAttachment.ts";
+import { VideoTranscript, YouTubeVideoDetails, YouTubeVideoSource } from "./videoAttachment.ts";
 
 import {
   AuthAccessTokenResult,
@@ -126,6 +126,7 @@ export const EnvironmentRequestInvalidReason = Schema.Literals([
   "speech_busy",
   "invalid_video",
   "video_decoder_unavailable",
+  "youtube_unavailable",
 ]);
 export type EnvironmentRequestInvalidReason = typeof EnvironmentRequestInvalidReason.Type;
 
@@ -1010,6 +1011,14 @@ export class EnvironmentVoiceHttpApi extends HttpApiGroup.make("voice")
       headers: OptionalBearerHeaders,
       payload: Schema.Struct({ attachmentId: ChatAttachmentId }),
       success: VideoTranscript,
+      error: [...EnvironmentScopedOperationErrors, EnvironmentRequestInvalidError],
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.post("youtubeVideo", "/api/voice/youtube-video", {
+      headers: OptionalBearerHeaders,
+      payload: Schema.Struct({ videoId: YouTubeVideoSource.fields.videoId }),
+      success: YouTubeVideoDetails,
       error: [...EnvironmentScopedOperationErrors, EnvironmentRequestInvalidError],
     }).middleware(EnvironmentAuthenticatedAuth),
   ) {}

@@ -22838,5 +22838,10 @@
   "3217c96b939eb908": "Export WebVTT",
   "cf8dd67d8df662e5": "Imported captions",
   "e670111c8289a318": "Environment transcription",
-  "fbe25326cf10b2b4": ["Seek to ", ["time"]]
+  "fbe25326cf10b2b4": ["Seek to ", ["time"]],
+  "620a6d766b522111": "Link und Transkript",
+  "4beb42c011d0860b": [["deliveryLabel"], " · ≈", ["tokens"], " Tokens"],
+  "58ed2a6c24c4725b": ["≈", ["tokens"], " Tokens"],
+  "664a8f6944e6e4b2": "Auto · Link und Transkript",
+  "c8761deaa6ed3f61": "Der Agent erhält den YouTube-Link und eine Datei mit dem vollständigen Transkript mit Zeitstempeln. Native Videoübergabe ist nicht verfügbar."
 }

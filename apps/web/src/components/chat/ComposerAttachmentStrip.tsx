@@ -6,7 +6,12 @@ import type {
   SnapShotSource,
 } from "@t3tools/contracts";
 import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
-import { videoAttachmentLabel, youtubeThumbnailUrl } from "@t3tools/shared/video";
+import {
+  formatVideoTimestamp,
+  videoAttachmentLabel,
+  videoTokenEstimate,
+  youtubeThumbnailUrl,
+} from "@t3tools/shared/video";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { T, useGT, useMessages, plural, part } from "gt-react";
 import {
@@ -196,6 +201,11 @@ export function ComposerAttachmentMediaRow({
   readonly onRemoveFile: (fileId: string) => void;
 }) {
   const gt = useGT();
+  const locale = useFormattingLocale();
+  const compactNumber = new Intl.NumberFormat(locale, {
+    notation: "compact",
+    maximumFractionDigits: 1,
+  });
   const messages = useMessages();
   const uploadsByImageId = useAttachmentUploadStore((state) => state.uploadsByImageId);
   const pendingSnapShotIdSet = new Set(pendingSnapShotIds);
@@ -388,12 +398,17 @@ export function ComposerAttachmentMediaRow({
         const upload = fileCanUpload ? uploadsByImageId[file.id] : undefined;
         const youtube = file.video?.youtube;
         const label = videoAttachmentLabel(file);
+        const tokenEstimate = videoTokenEstimate(file);
+        const tokens =
+          tokenEstimate === undefined ? undefined : compactNumber.format(tokenEstimate);
         const deliveryLabel =
           file.video?.delivery === "transcript-only"
             ? gt`Transcript only`
-            : youtube
-              ? gt`Link only`
-              : gt`File reference`;
+            : youtube?.captions && file.video?.delivery === "auto"
+              ? gt`Link and transcript`
+              : youtube
+                ? gt`Link only`
+                : gt`File reference`;
         return (
           <div
             key={file.id}
@@ -438,6 +453,11 @@ export function ComposerAttachmentMediaRow({
                   </>
                 )}
                 <PlayIcon className="relative z-10 size-4 fill-current drop-shadow-md" />
+                {youtube?.durationSeconds ? (
+                  <span className="pointer-events-none absolute right-1 bottom-1 rounded-sm bg-black/80 px-1 text-3xs font-medium tabular-nums">
+                    {formatVideoTimestamp(youtube.durationSeconds * 1000)}
+                  </span>
+                ) : null}
               </button>
               {upload?.status === "uploading" && (
                 <span className="pointer-events-none absolute inset-x-0 bottom-0 bg-background/85 px-1 text-center text-3xs text-foreground">
@@ -477,13 +497,20 @@ export function ComposerAttachmentMediaRow({
                 <XIcon />
               </Button>
             </div>
-            <div className="w-44 min-w-0">
-              <p className="line-clamp-2 text-xs leading-4 font-medium">{label}</p>
+            <div className="w-56 min-w-0">
+              <p className="truncate text-xs leading-4 font-medium">{label}</p>
               <p className="truncate text-2xs text-muted-foreground">
-                {[youtube ? "YouTube" : null, youtube?.channel, deliveryLabel]
-                  .filter(Boolean)
-                  .join(" · ")}
+                {youtube ? ["YouTube", youtube.channel].filter(Boolean).join(" · ") : deliveryLabel}
               </p>
+              {youtube ? (
+                <p className="truncate text-2xs text-muted-foreground">
+                  {tokens === undefined
+                    ? deliveryLabel
+                    : gt`${{ deliveryLabel }} · ≈${{ tokens }} tokens`}
+                </p>
+              ) : tokens !== undefined ? (
+                <p className="truncate text-2xs text-muted-foreground">{gt`≈${{ tokens }} tokens`}</p>
+              ) : null}
             </div>
             <VideoAttachmentSettings
               name={label}

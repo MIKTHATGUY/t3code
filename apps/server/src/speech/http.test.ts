@@ -23,6 +23,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServer from "effect/http/HttpServer";
 import * as HttpApi from "effect/http-api/HttpApi";
@@ -54,6 +55,7 @@ const principal = (...scopes: AuthEnvironmentScope[]) => principalWith(new Set(s
 const dependencies = Layer.mergeAll(
   ServerConfig.layerTest(".", { prefix: "speech-http-" }).pipe(Layer.provide(NodeServices.layer)),
   Layer.mock(CloudSpeech.CloudSpeech)({}),
+  FetchHttpClient.layer,
   Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
   Layer.mock(ServerSettings.ServerSettingsService)({
     getSettings: Effect.succeed(DEFAULT_SERVER_SETTINGS),

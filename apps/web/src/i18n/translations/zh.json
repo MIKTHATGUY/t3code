@@ -21236,5 +21236,10 @@
   "3217c96b939eb908": "Export WebVTT",
   "cf8dd67d8df662e5": "Imported captions",
   "e670111c8289a318": "Environment transcription",
-  "fbe25326cf10b2b4": ["Seek to ", ["time"]]
+  "fbe25326cf10b2b4": ["Seek to ", ["time"]],
+  "620a6d766b522111": "链接和字幕文本",
+  "4beb42c011d0860b": [["deliveryLabel"], " · 约 ", ["tokens"], " 个 token"],
+  "58ed2a6c24c4725b": ["约 ", ["tokens"], " 个 token"],
+  "664a8f6944e6e4b2": "自动 · 链接和字幕文本",
+  "c8761deaa6ed3f61": "智能体会收到 YouTube 链接和一个包含完整带时间戳字幕文本的文件。原生视频输入不可用。"
 }

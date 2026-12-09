@@ -97,6 +97,52 @@ export function youtubeOEmbedUrl(source: YouTubeVideoSource): string {
   return `https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(youtubeWatchUrl({ videoId: source.videoId, startSeconds: 0 }))}`;
 }
 
+/** Attachment file body: the link alone, or a header and the timestamped transcript. */
+export function youtubeAttachmentText(source: YouTubeVideoSource, transcript?: string): string {
+  const url = youtubeWatchUrl(source);
+  if (!transcript) return url;
+  const captions = source.captions;
+  return `${[
+    `YouTube video: ${url}`,
+    source.title ? `Title: ${source.title}` : null,
+    source.channel ? `Channel: ${source.channel}` : null,
+    source.durationSeconds
+      ? `Duration: ${formatVideoTimestamp(source.durationSeconds * 1000)}`
+      : null,
+    captions
+      ? `Transcript: ${captions.generated ? "auto-generated" : "uploaded"} captions (${captions.language})`
+      : null,
+  ]
+    .filter(Boolean)
+    .join("\n")}\n\n${transcript}\n`;
+}
+
+/** Rough count for English-like text; providers tokenize differently. */
+function approximateTokens(chars: number): number {
+  return Math.ceil(chars / 4);
+}
+
+/** Text the provider can take in for this video, or undefined when it only gets a link or path. */
+export function videoTokenEstimate(attachment: {
+  readonly sizeBytes: number;
+  readonly video?:
+    | {
+        readonly delivery: string;
+        readonly youtube?: YouTubeVideoSource;
+        readonly transcript?: VideoTranscript;
+      }
+    | undefined;
+}): number | undefined {
+  const video = attachment.video;
+  if (video?.delivery === "transcript-only" && video.transcript) {
+    return approximateTokens(JSON.stringify(video.transcript).length);
+  }
+  if (video?.delivery === "auto" && video.youtube?.captions) {
+    return approximateTokens(attachment.sizeBytes);
+  }
+  return undefined;
+}
+
 function oEmbedText(value: unknown, maxLength: number): string | undefined {
   if (typeof value !== "string") return undefined;
   const text = value.replace(/\s+/g, " ").trim().slice(0, maxLength).trim();

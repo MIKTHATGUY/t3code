@@ -7,16 +7,20 @@ import {
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
   PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
   PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
+  type EnvironmentId,
   YOUTUBE_ATTACHMENT_MIME_TYPE,
-  type YouTubeVideoSource,
+  type YouTubeVideoDetails,
 } from "@t3tools/contracts";
+import { fetchEnvironmentYouTubeVideo } from "@t3tools/client-runtime/voice-input";
 import {
-  parseYouTubeOEmbed,
   parseYouTubeVideoSource,
   videoMimeType,
-  youtubeOEmbedUrl,
+  youtubeAttachmentText,
   youtubeWatchUrl,
 } from "@t3tools/shared/video";
+import * as Option from "effect/Option";
+import { usePreparedConnection } from "../../state/session";
+import { runEnvironmentSpeech } from "../../speech/runEnvironmentSpeech";
 import {
   type ComposerContextReference,
   collectInlineContextIds,
@@ -72,27 +76,12 @@ import {
   removePreparingComposerImages,
 } from "./preparingComposerImages";
 
-const YOUTUBE_METADATA_TIMEOUT_MS = 3_000;
-
-/** Best effort: the attachment still works with only its video id when YouTube does not answer. */
-async function fetchYouTubeMetadata(source: YouTubeVideoSource) {
-  try {
-    const response = await fetch(youtubeOEmbedUrl(source), {
-      credentials: "omit",
-      referrerPolicy: "no-referrer",
-      signal: AbortSignal.timeout(YOUTUBE_METADATA_TIMEOUT_MS),
-    });
-    return response.ok ? parseYouTubeOEmbed(await response.json()) : {};
-  } catch {
-    return {};
-  }
-}
-
 /**
  * Takes files into the draft: validates and reserves slots, compresses images, inserts
  * their inline chips, folds large pastes into text attachments, and confirms removing a referenced image.
  */
 export function useComposerAttachmentIntake(input: {
+  readonly environmentId: EnvironmentId;
   readonly activeThreadId: ChatComposerProps["activeThreadId"];
   readonly activePendingProgress: PendingUserInputProgress | null;
   readonly activePendingIsResponding: boolean;
@@ -126,6 +115,7 @@ export function useComposerAttachmentIntake(input: {
   ) => boolean;
 }) {
   const {
+    environmentId,
     activeThreadId,
     activePendingProgress,
     activePendingIsResponding,
@@ -149,6 +139,7 @@ export function useComposerAttachmentIntake(input: {
     removeComposerImageFromDraft,
     insertAttachmentReferences,
   } = input;
+  const prepared = Option.getOrNull(usePreparedConnection(environmentId));
   const pastedTextFileNamesRef = useRef<{ targetKey: string; names: Set<string> }>({
     targetKey: "",
     names: new Set(),
@@ -518,19 +509,40 @@ It is referenced in your text; removing it also removes every reference.`,
         ? parseYouTubeVideoSource(plainText)
         : null;
     if (youtube) {
-      const url = youtubeWatchUrl(youtube);
-      if (new Blob([url]).size <= fileStagingLimit!) {
-        void fetchYouTubeMetadata(youtube).then((metadata) => {
-          const title = (metadata.title ?? `YouTube ${youtube.videoId}`)
-            .replace(/[\\/:*?"<>|\p{Cc}]/gu, "-")
-            .slice(0, 200);
-          const file = new File([url], `${title}.url`, { type: YOUTUBE_ATTACHMENT_MIME_TYPE });
-          return addComposerAttachments([file], {
-            video: { youtube: { ...youtube, ...metadata }, delivery: "auto" },
-          });
+      // Best effort: without the environment's answer the attachment still carries the link.
+      const details: Promise<YouTubeVideoDetails> = prepared
+        ? runEnvironmentSpeech(fetchEnvironmentYouTubeVideo(prepared, youtube.videoId)).catch(
+            () => ({}),
+          )
+        : Promise.resolve({});
+      void details.then(({ captions, ...metadata }) => {
+        const source = {
+          ...youtube,
+          ...metadata,
+          ...(captions
+            ? { captions: { language: captions.language, generated: captions.generated } }
+            : {}),
+        };
+        const text = youtubeAttachmentText(source, captions?.text);
+        const name = (metadata.title ?? `YouTube ${youtube.videoId}`)
+          .replace(/[\\/:*?"<>|\p{Cc}]/gu, "-")
+          .slice(0, 200);
+        const file = new File([text], `${name}.${captions ? "txt" : "url"}`, {
+          type: YOUTUBE_ATTACHMENT_MIME_TYPE,
         });
-        return true;
-      }
+        if (fileStagingLimit !== null && file.size > fileStagingLimit) {
+          return addComposerAttachments(
+            [
+              new File([youtubeWatchUrl(youtube)], `${name}.url`, {
+                type: YOUTUBE_ATTACHMENT_MIME_TYPE,
+              }),
+            ],
+            { video: { youtube: { ...youtube, ...metadata }, delivery: "auto" } },
+          );
+        }
+        return addComposerAttachments([file], { video: { youtube: source, delivery: "auto" } });
+      });
+      return true;
     }
     const wouldExceedInputLimit = wouldTextPasteExceedLimit({
       valueLength: promptRef.current.length,

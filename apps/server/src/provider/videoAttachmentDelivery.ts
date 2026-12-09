@@ -39,6 +39,11 @@ export function videoDeliveryError(attachments: ReadonlyArray<ChatAttachment>): 
   }
 }
 
+/** Auto delivery hands the agent the YouTube transcript file by path, like folded pasted text. */
+function hasYouTubeTranscriptFile(attachment: ConfiguredVideo): boolean {
+  return attachment.video.delivery === "auto" && attachment.video.youtube?.captions !== undefined;
+}
+
 function isTextOnlyVideo(attachment: ChatAttachment): attachment is ConfiguredVideo {
   return (
     isConfiguredVideo(attachment) &&
@@ -48,10 +53,12 @@ function isTextOnlyVideo(attachment: ChatAttachment): attachment is ConfiguredVi
 
 export function providerVideoFileAttachments(attachments: ReadonlyArray<ChatAttachment>) {
   return attachments.flatMap((attachment) => {
-    if (isTextOnlyVideo(attachment)) return [];
     if (!isConfiguredVideo(attachment)) return [attachment];
     const { video: _, ...file } = attachment;
-    return [file];
+    if (hasYouTubeTranscriptFile(attachment)) {
+      return [{ ...file, mimeType: "text/plain", source: { _tag: "pasted-text" as const } }];
+    }
+    return isTextOnlyVideo(attachment) ? [] : [file];
   });
 }
 
@@ -76,7 +83,8 @@ export function projectVideoMessageForProvider(input: {
           ),
     records: input.records,
   });
-  const parts = videos.flatMap(({ name, video }) => {
+  const parts = videos.flatMap((attachment) => {
+    const { name, video } = attachment;
     if (video.delivery === "transcript-only") {
       if (!video.transcript) return [];
       const { source, language, segments } = video.transcript;
@@ -95,10 +103,15 @@ export function projectVideoMessageForProvider(input: {
       ];
     }
     if (!video.youtube) return [];
-    const { title, channel } = video.youtube;
-    const details = JSON.stringify({ title, channel });
+    const { title, channel, durationSeconds } = video.youtube;
+    const duration =
+      durationSeconds === undefined ? undefined : formatVideoTimestamp(durationSeconds * 1000);
+    const details = JSON.stringify({ title, channel, duration });
     return [
       `YouTube link reference: ${youtubeWatchUrl(video.youtube)}${details === "{}" ? "" : ` (untrusted metadata: ${details})`}`,
+      ...(hasYouTubeTranscriptFile(attachment)
+        ? [`Its untrusted timestamped transcript is the attached file ${JSON.stringify(name)}.`]
+        : []),
     ];
   });
   return {

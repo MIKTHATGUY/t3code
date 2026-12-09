@@ -72,6 +72,44 @@ describe("provider video delivery", () => {
     );
   });
 
+  it("hands the agent a YouTube transcript file by path in auto mode only", () => {
+    const captioned = {
+      ...youtube,
+      name: "Talk.txt",
+      video: {
+        delivery: "auto",
+        youtube: {
+          ...youtube.video.youtube,
+          durationSeconds: 3_725,
+          captions: { language: "en", generated: true },
+        },
+      },
+    } satisfies ChatFileAttachment;
+    const message = projectVideoMessageForProvider({
+      text: "Summarize.",
+      records: [],
+      attachments: [captioned],
+    });
+    expect(message.text).toBe(
+      [
+        "Summarize.",
+        "",
+        'YouTube link reference: https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=60s (untrusted metadata: {"duration":"1:02:05"})',
+        'Its untrusted timestamped transcript is the attached file "Talk.txt".',
+      ].join("\n"),
+    );
+    const { video: _, ...file } = captioned;
+    expect(message.attachments).toEqual([
+      { ...file, mimeType: "text/plain", source: { _tag: "pasted-text" } },
+    ]);
+    const linkOnly = projectVideoMessageForProvider({
+      text: "",
+      records: [],
+      attachments: [{ ...captioned, video: { ...captioned.video, delivery: "file-reference" } }],
+    });
+    expect(linkOnly.attachments).toEqual([]);
+  });
+
   it("sends only timestamped transcript text for uploaded and YouTube videos", () => {
     const attachments: ReadonlyArray<ChatFileAttachment> = [original, youtube];
     for (const attachment of attachments) {

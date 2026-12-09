@@ -74,8 +74,12 @@ export function VideoAttachmentSettings({
   };
   const reference = video.youtube ? gt`Link only` : gt`File reference`;
   const count = video.transcript?.segments.length ?? 0;
+  const youtubeTranscript = video.youtube?.captions !== undefined;
   const modes = [
-    { value: "auto", label: gt`Auto · ${{ reference }}` },
+    {
+      value: "auto",
+      label: youtubeTranscript ? gt`Auto · Link and transcript` : gt`Auto · ${{ reference }}`,
+    },
     { value: "file-reference", label: reference },
     { value: "transcript-only", label: gt`Transcript only` },
   ] as const;
@@ -132,9 +136,11 @@ export function VideoAttachmentSettings({
             <p className="text-sm text-muted-foreground">
               {video.delivery === "transcript-only"
                 ? gt`The provider receives timestamped text. The original stays in the attachment.`
-                : video.youtube
-                  ? gt`The provider receives a YouTube link. Native video delivery is unavailable.`
-                  : gt`The agent receives a path on the environment. Native video delivery is unavailable.`}
+                : youtubeTranscript && video.delivery === "auto"
+                  ? gt`The agent receives the YouTube link and a file with the full timestamped transcript. Native video delivery is unavailable.`
+                  : video.youtube
+                    ? gt`The provider receives a YouTube link. Native video delivery is unavailable.`
+                    : gt`The agent receives a path on the environment. Native video delivery is unavailable.`}
             </p>
             <input
               ref={picker}
